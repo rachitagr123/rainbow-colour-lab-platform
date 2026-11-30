@@ -611,6 +611,76 @@
 .portal .p-ac__new:hover {
   background: #f3edff;
 }
+.portal .p-field__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+}
+.portal .p-kbd-toggle {
+  padding: 0.25rem 0.7rem;
+  font-size: 0.78rem;
+}
+.portal .p-kbd-toggle.is-active {
+  background: var(--soft);
+  border-color: #a78bfa;
+  color: var(--violet);
+}
+.portal .p-kbd {
+  margin-top: 0.5rem;
+  padding: 0.6rem;
+  display: grid;
+  gap: 0.35rem;
+  background: #f8f7ff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  user-select: none;
+}
+.portal .p-kbd__row {
+  display: flex;
+  justify-content: center;
+  gap: 0.35rem;
+}
+.portal .p-kbd__key {
+  flex: 1 1 0;
+  max-width: 3rem;
+  min-height: 2.6rem;
+  border: 1px solid var(--line-2);
+  border-radius: 9px;
+  background: #fff;
+  font: inherit;
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--ink);
+  cursor: pointer;
+  box-shadow: 0 1px 0 rgba(30, 27, 75, 0.08);
+}
+.portal .p-kbd__key:hover {
+  background: var(--soft);
+}
+.portal .p-kbd__key:active {
+  background: #ede9fe;
+  transform: translateY(1px);
+}
+.portal .p-kbd__key--wide {
+  flex: 1.6 1 0;
+  max-width: 5rem;
+  font-size: 0.85rem;
+}
+.portal .p-kbd__key--space {
+  flex: 5 1 0;
+  max-width: 18rem;
+  font-size: 0.85rem;
+}
+.portal .p-kbd__key--done {
+  background: var(--btn-bg);
+  border-color: transparent;
+  color: #fff;
+}
+.portal .p-kbd__key--done:hover {
+  background: var(--btn-bg);
+  opacity: 0.92;
+}
 .portal .p-ac__empty {
   padding: 0.7rem 0.9rem;
   color: var(--muted);
@@ -823,6 +893,10 @@
 .portal .p-pill--grey {
   background: #f1f5f9;
   color: var(--muted);
+}
+.portal .p-pill--red {
+  background: #fee2e2;
+  color: var(--red);
 }
 .portal .p-stats {
   display: grid;
@@ -1057,6 +1131,20 @@
 }
 .portal .p-nowrap {
   white-space: nowrap;
+}
+.portal .p-filters .p-filter {
+  width: auto;
+  min-width: 150px;
+}
+.portal .p-activity td {
+  vertical-align: top;
+}
+.portal .p-activity .p-role {
+  margin-left: 0.4rem;
+}
+.portal .p-activity__count {
+  margin-top: 0.8rem;
+  font-size: 0.82rem;
 }
 
 /* ── Customers / users ── */

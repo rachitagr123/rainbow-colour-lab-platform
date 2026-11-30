@@ -35,6 +35,7 @@ const renderAt = (path: string) =>
           <Route element={<RequireAuth adminOnly />}>
             <Route path="users" element={<p>users page</p>} />
             <Route path="monthly" element={<p>monthly page</p>} />
+            <Route path="activity" element={<p>activity page</p>} />
           </Route>
         </Route>
       </Routes>
@@ -49,7 +50,7 @@ describe('who sees which pages', () => {
   it('admin sees every page in the sidebar', () => {
     as('admin')
     renderAt('/admin/orders')
-    expect(sideLinks()).toEqual(['Orders by date', 'New album order', 'Customers & rates', 'Users & passwords', 'Monthly summary'])
+    expect(sideLinks()).toEqual(['Orders by date', 'New album order', 'Customers & rates', 'Users & passwords', 'Monthly summary', 'Activity log'])
   })
 
   it('manager has no Users or Monthly summary link', () => {
@@ -66,6 +67,9 @@ describe('who sees which pages', () => {
   it.each([
     ['admin', '/admin/monthly', 'monthly page'],
     ['admin', '/admin/users', 'users page'],
+    ['admin', '/admin/activity', 'activity page'],
+    ['manager', '/admin/activity', 'order form'],
+    ['staff', '/admin/activity', 'order form'],
     ['manager', '/admin/customers', 'customers page'],
     ['manager', '/admin/monthly', 'order form'],
     ['manager', '/admin/users', 'order form'],

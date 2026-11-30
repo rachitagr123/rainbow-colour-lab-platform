@@ -66,6 +66,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signOut = useCallback(async () => {
+    await supabase.rpc('log_client_event', { p_action: 'logout' }).then(
+      () => undefined,
+      () => undefined,
+    )
     await supabase.auth.signOut()
   }, [])
 

@@ -140,6 +140,9 @@ export default function PortalLayout() {
                 <NavLink to="/admin/monthly">
                   <i>📈</i>Monthly summary
                 </NavLink>
+                <NavLink to="/admin/activity">
+                  <i>🕘</i>Activity log
+                </NavLink>
               </>
             )}
           </nav>

@@ -46,6 +46,7 @@ function CustomerPicker({
   const [newType, setNewType] = useState<CustomerType | ''>('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [keyboard, setKeyboard] = useState(false)
   const blurTimer = useRef<number | undefined>(undefined)
 
   const matches = useMemo(() => {
@@ -129,10 +130,29 @@ function CustomerPicker({
     )
   }
 
+  const typeKey = (next: string) => {
+    setQuery(next)
+    setOpen(true)
+    setActive(0)
+  }
+
   return (
     <div className="p-field">
-      <span>
-        Customer name <small>· type a few letters</small>
+      <span className="p-field__row">
+        <span>
+          Customer name <small>· type a few letters</small>
+        </span>
+        <button
+          type="button"
+          className={`p-btn p-btn--sm p-kbd-toggle${keyboard ? ' is-active' : ''}`}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            setKeyboard((k) => !k)
+            setOpen(true)
+          }}
+        >
+          ⌨ {keyboard ? 'Hide keyboard' : 'Keyboard'}
+        </button>
       </span>
       <input
         className="p-input"
@@ -164,6 +184,7 @@ function CustomerPicker({
           }
         }}
       />
+      {keyboard && <OnScreenKeyboard value={query} onChange={typeKey} onClose={() => setKeyboard(false)} />}
       {open && (
         <div className="p-ac">
           {matches.map((c, i) => (
@@ -177,7 +198,6 @@ function CustomerPicker({
               <b>
                 {c.name} <CustomerTypeTag type={c.customer_type} />
               </b>
-              <span>{c.phone || 'no phone'}</span>
             </button>
           ))}
           {matches.length === 0 && <div className="p-ac__empty">No saved customer matches “{query}”.</div>}
@@ -191,6 +211,48 @@ function CustomerPicker({
           </button>
         </div>
       )}
+    </div>
+  )
+}
+
+const KEY_ROWS = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM']
+
+/** Tap-to-type letters for computers with a poor physical keyboard. Keeps focus in the search box. */
+function OnScreenKeyboard({ value, onChange, onClose }: { value: string; onChange: (v: string) => void; onClose: () => void }) {
+  const keep = (e: { preventDefault: () => void }) => e.preventDefault()
+  return (
+    <div className="p-kbd" role="group" aria-label="On-screen keyboard">
+      {KEY_ROWS.map((row, i) => (
+        <div className="p-kbd__row" key={row}>
+          {[...row].map((k) => (
+            <button type="button" key={k} className="p-kbd__key" onMouseDown={keep} onClick={() => onChange(value + k)}>
+              {k}
+            </button>
+          ))}
+          {i === KEY_ROWS.length - 1 && (
+            <button
+              type="button"
+              className="p-kbd__key p-kbd__key--wide"
+              onMouseDown={keep}
+              onClick={() => onChange(value.slice(0, -1))}
+              aria-label="Backspace"
+            >
+              ⌫
+            </button>
+          )}
+        </div>
+      ))}
+      <div className="p-kbd__row">
+        <button type="button" className="p-kbd__key p-kbd__key--wide" onMouseDown={keep} onClick={() => onChange('')}>
+          Clear
+        </button>
+        <button type="button" className="p-kbd__key p-kbd__key--space" onMouseDown={keep} onClick={() => onChange(value + ' ')}>
+          Space
+        </button>
+        <button type="button" className="p-kbd__key p-kbd__key--wide p-kbd__key--done" onMouseDown={keep} onClick={onClose}>
+          Done
+        </button>
+      </div>
     </div>
   )
 }

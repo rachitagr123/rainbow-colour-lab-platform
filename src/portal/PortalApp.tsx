@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth'
 import PortalLayout, { RequireAuth } from './PortalLayout'
+import ActivityPage from './pages/ActivityPage'
 import CustomersPage from './pages/CustomersPage'
 import LoginPage from './pages/LoginPage'
 import MonthlyPage from './pages/MonthlyPage'
@@ -61,6 +62,7 @@ export default function PortalApp() {
               <Route element={<RequireAuth adminOnly />}>
                 <Route path="users" element={<UsersPage />} />
                 <Route path="monthly" element={<MonthlyPage />} />
+                <Route path="activity" element={<ActivityPage />} />
               </Route>
             </Route>
             <Route element={<RequireAuth officeOnly />}>
