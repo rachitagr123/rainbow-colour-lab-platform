@@ -185,25 +185,29 @@ export default function OrderPage() {
                   ))}
                 </select>
               </label>
-              <label className="p-field">
-                <span>Advance received (₹)</span>
-                <input
-                  className="p-input"
-                  inputMode="decimal"
-                  value={advance}
-                  onChange={(e) => setAdvance(e.target.value.replace(/[^\d.]/g, ''))}
-                  onBlur={() => Number(advance) !== order.advance && saveAdmin({ advance: Number(advance) || 0 })}
-                />
-              </label>
+              {order.customer_type === 'counter' && (
+                <label className="p-field">
+                  <span>Advance received (₹)</span>
+                  <input
+                    className="p-input"
+                    inputMode="decimal"
+                    value={advance}
+                    onChange={(e) => setAdvance(e.target.value.replace(/[^\d.]/g, ''))}
+                    onBlur={() => Number(advance) !== order.advance && saveAdmin({ advance: Number(advance) || 0 })}
+                  />
+                </label>
+              )}
             </div>
             <div className="p-sum-row">
               <span>Total</span>
               <b>{money(order.total)}</b>
             </div>
-            <div className="p-sum-row">
-              <span>Balance</span>
-              <b>{money((order.total ?? 0) - (order.advance ?? 0))}</b>
-            </div>
+            {order.customer_type === 'counter' && (
+              <div className="p-sum-row">
+                <span>Balance</span>
+                <b>{money((order.total ?? 0) - (order.advance ?? 0))}</b>
+              </div>
+            )}
             <label className="p-opt">
               <input type="checkbox" checked={showPrices} onChange={(e) => setShowPrices(e.target.checked)} />
               <div>

@@ -54,6 +54,8 @@ export interface Item {
   quota_exempt_for: CustomerType[] | null
   /** When true, customer rate can be per-sheet or a fixed total (Minibook). */
   allows_fixed_billing: boolean
+  /** Sheet types offered in the Loose sheets section (Normal High, NTR Slim). */
+  loose_allowed: boolean
 }
 
 export interface ItemSize {
@@ -62,7 +64,15 @@ export interface ItemSize {
   size: string
   sort: number
   active: boolean
+  /** Offered only in Loose sheets (12x18), never in the Sheets section. */
+  loose_only: boolean
 }
+
+/** Sizes the Loose sheets section offers. */
+export const LOOSE_SIZES = ['12x36', '12x18']
+
+/** Added to the Gloss rate when coating is chosen on a loose sheet. Matt + coating stays at the Matt rate. */
+export const COATING_PLUS = 5
 
 export type CustomerType = 'collection' | 'counter'
 
@@ -112,6 +122,8 @@ export interface OrderLine {
   sort: number
   /** False for Crystal / Emboss lines that are billed but not counted in the sheet total. */
   counts_in_total: boolean
+  /** Loose sheet with coating (item_name already ends in "+ Coating"). */
+  coating?: boolean
 }
 
 export interface LineAmount {

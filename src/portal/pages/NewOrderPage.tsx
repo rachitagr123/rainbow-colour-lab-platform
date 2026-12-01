@@ -6,7 +6,7 @@ import { todayIST } from '../format'
 import { errorMessage, supabase } from '../supabase'
 import { CustomerTypeTag, CustomerTypeToggle } from '../CustomerTypeToggle'
 import { orderFormReady, quotaError, quotaFor, type Quota } from '../sheetQuota'
-import type { Category, Customer, CustomerType, Item, ItemSize } from '../types'
+import { COATING_PLUS, LOOSE_SIZES, type Category, type Customer, type CustomerType, type Item, type ItemSize } from '../types'
 
 interface Row {
   key: number
@@ -15,6 +15,8 @@ interface Row {
   qty: string
   /** Gloss / Matt for items that have a finish choice; '' means the item's first finish (Gloss). */
   finish: string
+  /** Loose sheets only. */
+  coating: boolean
 }
 
 let rowKey = 0
@@ -23,7 +25,7 @@ let rowKey = 0
 function newRow(sizes: ItemSize[], itemId: number | '', preferSize?: string): Row {
   const options = sizes.filter((s) => s.item_id === itemId)
   const size = options.find((s) => s.size === preferSize) ?? options[0]
-  return { key: ++rowKey, itemId, sizeId: size?.id ?? '', qty: '', finish: '' }
+  return { key: ++rowKey, itemId, sizeId: size?.id ?? '', qty: '', finish: '', coating: false }
 }
 
 function CustomerPicker({
@@ -267,6 +269,7 @@ function LineRows({
   single = false,
   defaultQty,
   footer,
+  withCoating = false,
 }: {
   rows: Row[]
   items: Item[]
@@ -279,6 +282,8 @@ function LineRows({
   /** Quantity pre-filled on new rows. */
   defaultQty?: string
   footer?: ReactNode
+  /** Show the Coating yes / no choice (loose sheets). */
+  withCoating?: boolean
 }) {
   const update = (key: number, patch: Partial<Row>) => onChange(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)))
   const sizeText = (id: number | '') => sizes.find((s) => s.id === id)?.size
@@ -307,7 +312,7 @@ function LineRows({
             const finishes = finishesOf(r.itemId)
             return (
             <div className="p-line" key={r.key}>
-              <div className={finishes.length ? 'p-typecell has-finish' : 'p-typecell'}>
+              <div className={`p-typecell${finishes.length ? ' has-finish' : ''}${withCoating ? ' has-coating' : ''}`}>
                 <select className="p-input p-select" value={r.itemId} onChange={(e) => changeItem(r, Number(e.target.value) || '')}>
                   <option value="">Select…</option>
                   {items.map((it) => (
@@ -328,6 +333,17 @@ function LineRows({
                         {f}
                       </option>
                     ))}
+                  </select>
+                )}
+                {withCoating && (
+                  <select
+                    className="p-input p-select"
+                    value={r.coating ? 'yes' : 'no'}
+                    onChange={(e) => update(r.key, { coating: e.target.value === 'yes' })}
+                    aria-label="Coating"
+                  >
+                    <option value="no">No coating</option>
+                    <option value="yes">Coating</option>
                   </select>
                 )}
               </div>
@@ -399,6 +415,7 @@ function SheetSection({
   onChange,
   addLabel,
   exemptNames,
+  withCoating = false,
 }: {
   num: number
   title: string
@@ -412,6 +429,7 @@ function SheetSection({
   onChange: (rows: Row[]) => void
   addLabel: string
   exemptNames: string[]
+  withCoating?: boolean
 }) {
   const done = quota.target > 0 && quota.left === 0
   return (
@@ -445,6 +463,7 @@ function SheetSection({
         onChange={onChange}
         addLabel={addLabel}
         hintLabel="Sheet types available"
+        withCoating={withCoating}
         footer={
           <span className={`p-total-pill${done ? ' is-done' : ''}`}>
             {quota.target > 0
@@ -475,7 +494,7 @@ export default function NewOrderPage() {
   const [customer, setCustomer] = useState<Customer | null>(null)
   const [phone, setPhone] = useState('')
   const [date, setDate] = useState(todayIST())
-  const [albumName, setAlbumName] = useState('')
+  const [advance, setAdvance] = useState('')
   const [notes, setNotes] = useState('')
   const [rows, setRows] = useState<Record<Category, Row[]>>({ sheet: [], loose: [], cover: [], box: [], product: [], bunch: [] })
   /** Target sheet counts; counted sheet quantities must add up to these before submit. */
@@ -493,7 +512,8 @@ export default function NewOrderPage() {
         setSizes(szs)
         setCustomers(cs)
         const firstSheet = sellable.find((i) => i.category === 'sheet')
-        setRows((r) => ({ ...r, sheet: r.sheet.length ? r.sheet : [newRow(szs, firstSheet?.id ?? '')] }))
+        const sheetSzs = szs.filter((s) => !s.loose_only)
+        setRows((r) => ({ ...r, sheet: r.sheet.length ? r.sheet : [newRow(sheetSzs, firstSheet?.id ?? '')] }))
       })
       .catch((e) => setLoadError(errorMessage(e)))
   }, [])
@@ -502,6 +522,9 @@ export default function NewOrderPage() {
   const PACK: Category[] = ['cover', 'box']
 
   const byCat = (cat: Category) => items.filter((i) => i.category === cat)
+  const sheetSizes = sizes.filter((s) => !s.loose_only)
+  const looseItems = byCat('sheet').filter((i) => i.loose_allowed)
+  const looseSizes = sizes.filter((s) => LOOSE_SIZES.includes(s.size) && looseItems.some((i) => i.id === s.item_id))
   const setCat = (cat: Category) => (next: Row[]) =>
     setRows((r) => {
       const updated: Record<Category, Row[]> = { ...r, [cat]: next }
@@ -516,6 +539,7 @@ export default function NewOrderPage() {
   const selectCustomer = (c: Customer | null) => {
     setCustomer(c)
     setPhone(c?.phone ?? '')
+    setAdvance('')
   }
 
   const filled = (Object.entries(rows) as [Category, Row[]][]).flatMap(([cat, list]) =>
@@ -528,7 +552,7 @@ export default function NewOrderPage() {
   const rowName = (r: Row & { loose: boolean }) => {
     const name = items.find((i) => i.id === r.itemId)?.name ?? ''
     const finish = finishOf(r)
-    return `${finish ? `${name} ${finish}` : name}${r.loose ? ' (loose)' : ''}`
+    return `${finish ? `${name} ${finish}` : name}${r.loose && r.coating ? ' + Coating' : ''}${r.loose ? ' (loose)' : ''}`
   }
   const sizeName = (id: number | '') => sizes.find((s) => s.id === id)?.size ?? ''
 
@@ -541,6 +565,7 @@ export default function NewOrderPage() {
   const usingSheets = anyTotal || sheetQ.count > 0 || looseQ.count > 0
   const hasProducts = rows.product.some((r) => r.sizeId && Number(r.qty) > 0)
   const ready = orderFormReady(sheetQ, looseQ, hasProducts)
+  const isCounter = customer?.customer_type === 'counter'
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -555,14 +580,23 @@ export default function NewOrderPage() {
       return setError('Add sheets, or an other product such as Minibook.')
     }
 
+    const advanceAmount = isCounter ? Number(advance) || 0 : 0
+
     setSubmitting(true)
     const { data, error: err } = await supabase.rpc('create_order', {
       p_customer_id: customer.id,
-      p_album_name: albumName,
+      p_album_name: '',
       p_notes: notes,
       p_phone: phone,
       p_order_date: date,
-      p_lines: filled.map((r) => ({ item_size_id: r.sizeId, qty: Number(r.qty), finish: finishOf(r), loose: r.loose })),
+      p_lines: filled.map((r) => ({
+        item_size_id: r.sizeId,
+        qty: Number(r.qty),
+        finish: finishOf(r),
+        loose: r.loose,
+        coating: r.loose && r.coating,
+      })),
+      ...(advanceAmount > 0 ? { p_advance: advanceAmount } : {}),
     })
     setSubmitting(false)
     if (err) return setError(errorMessage(err))
@@ -621,10 +655,20 @@ export default function NewOrderPage() {
                   </span>
                   <input className="p-input is-readonly" value="Given on submit" readOnly />
                 </label>
-                <label className="p-field">
-                  <span>Album / design name</span>
-                  <input className="p-input" value={albumName} onChange={(e) => setAlbumName(e.target.value)} placeholder="e.g. Rahul weds Priya" />
-                </label>
+                {isCounter && (
+                  <label className="p-field">
+                    <span>
+                      Advance paid <small>· counter only</small>
+                    </span>
+                    <input
+                      className="p-input"
+                      inputMode="decimal"
+                      value={advance}
+                      onChange={(e) => setAdvance(e.target.value.replace(/[^\d.]/g, ''))}
+                      placeholder="₹ amount received now"
+                    />
+                  </label>
+                )}
               </div>
             </div>
           </section>
@@ -638,7 +682,7 @@ export default function NewOrderPage() {
             quota={sheetQ}
             rows={rows.sheet}
             items={byCat('sheet')}
-            sizes={sizes}
+            sizes={sheetSizes}
             onChange={setCat('sheet')}
             addLabel="Add another sheet type"
             exemptNames={exemptItems.map((i) => i.name)}
@@ -647,16 +691,17 @@ export default function NewOrderPage() {
           <SheetSection
             num={3}
             title="Loose sheets"
-            subtitle="Same as sheets, but no Bunch charge is added for these"
+            subtitle={`Normal High or NTR Slim · 12x36 or 12x18 · no Bunch charge${isOffice ? ` · coating +₹${COATING_PLUS} on Gloss` : ''}`}
             total={looseTotal}
             onTotal={setLooseTotal}
             quota={looseQ}
             rows={rows.loose}
-            items={byCat('sheet')}
-            sizes={sizes}
+            items={looseItems}
+            sizes={looseSizes}
             onChange={setCat('loose')}
             addLabel="Add loose sheet type"
-            exemptNames={exemptItems.map((i) => i.name)}
+            exemptNames={exemptItems.filter((i) => i.loose_allowed).map((i) => i.name)}
+            withCoating
           />
 
           <section className="p-card">
@@ -738,10 +783,12 @@ export default function NewOrderPage() {
               <span>Customer</span>
               <b>{customer?.name ?? '—'}</b>
             </div>
-            <div className="p-sum-row">
-              <span>Album</span>
-              <b>{albumName || '—'}</b>
-            </div>
+            {isCounter && (
+              <div className="p-sum-row">
+                <span>Advance</span>
+                <b>{Number(advance) > 0 ? `₹${advance}` : '—'}</b>
+              </div>
+            )}
             {filled.length === 0 ? (
               <div className="p-sum-row">
                 <span>Items</span>

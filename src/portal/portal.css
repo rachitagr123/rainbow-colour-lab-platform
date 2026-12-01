@@ -750,6 +750,12 @@
 .portal .p-typecell.has-finish {
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
 }
+.portal .p-typecell.has-finish.has-coating {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.9fr) minmax(0, 1.1fr);
+}
+.portal .p-typecell.has-coating:not(.has-finish) {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+}
 .portal .p-finish-note {
   margin-top: 0.3rem;
   font-size: 0.76rem;
@@ -1370,6 +1376,10 @@
   color: #4b5563;
   text-align: right;
   line-height: 1.5;
+}
+.portal .slip__contact {
+  white-space: nowrap;
+  font-size: 0.66rem;
 }
 .portal .slip__title {
   text-align: center;

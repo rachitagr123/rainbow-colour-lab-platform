@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Customer, Item, ItemSize } from './types'
@@ -8,21 +8,37 @@ const auth = vi.hoisted(() => ({ isOffice: false }))
 vi.mock('./auth', () => ({ useAuth: () => auth }))
 vi.mock('./supabase', () => ({ supabase: {}, errorMessage: (e: unknown) => String(e) }))
 
+const item = (i: Pick<Item, 'id' | 'name' | 'category' | 'sort'> & Partial<Item>): Item => ({
+  active: true,
+  finishes: null,
+  quota_exempt_for: null,
+  allows_fixed_billing: false,
+  loose_allowed: false,
+  ...i,
+})
 const items: Item[] = [
-  { id: 2, name: 'Normal High', category: 'sheet', sort: 1, active: true, finishes: ['Gloss', 'Matt'], quota_exempt_for: null, allows_fixed_billing: false },
-  { id: 22, name: 'Crystal', category: 'sheet', sort: 10, active: true, finishes: null, quota_exempt_for: ['collection', 'counter'], allows_fixed_billing: false },
-  { id: 23, name: 'Emboss Sheet', category: 'sheet', sort: 11, active: true, finishes: null, quota_exempt_for: ['counter'], allows_fixed_billing: false },
-  { id: 3, name: 'Cover Normal', category: 'cover', sort: 20, active: true, finishes: null, quota_exempt_for: null, allows_fixed_billing: false },
-  { id: 8, name: '5 in 1 combo', category: 'box', sort: 40, active: true, finishes: null, quota_exempt_for: null, allows_fixed_billing: false },
-  { id: 40, name: 'QR Code', category: 'product', sort: 50, active: true, finishes: null, quota_exempt_for: null, allows_fixed_billing: false },
+  item({ id: 2, name: 'Normal High', category: 'sheet', sort: 1, finishes: ['Gloss', 'Matt'], loose_allowed: true }),
+  item({ id: 11, name: 'NTR Slim', category: 'sheet', sort: 2, finishes: ['Gloss', 'Matt'], loose_allowed: true }),
+  item({ id: 16, name: 'Normal Velvet', category: 'sheet', sort: 3 }),
+  item({ id: 22, name: 'Crystal', category: 'sheet', sort: 10, quota_exempt_for: ['collection', 'counter'] }),
+  item({ id: 23, name: 'Emboss Sheet', category: 'sheet', sort: 11, quota_exempt_for: ['counter'] }),
+  item({ id: 3, name: 'Cover Normal', category: 'cover', sort: 20 }),
+  item({ id: 8, name: '5 in 1 combo', category: 'box', sort: 40 }),
+  item({ id: 40, name: 'QR Code', category: 'product', sort: 50 }),
 ]
+const size = (id: number, item_id: number, s: string, loose_only = false): ItemSize => ({ id, item_id, size: s, sort: id, active: true, loose_only })
 const sizes: ItemSize[] = [
-  { id: 1, item_id: 2, size: '12x36', sort: 1, active: true },
-  { id: 2, item_id: 22, size: '12x18', sort: 1, active: true },
-  { id: 3, item_id: 23, size: '12x18', sort: 1, active: true },
-  { id: 4, item_id: 3, size: '12x36', sort: 1, active: true },
-  { id: 5, item_id: 8, size: '12x36', sort: 1, active: true },
-  { id: 6, item_id: 40, size: '', sort: 1, active: true },
+  size(1, 2, '12x36'),
+  size(7, 2, '8x24'),
+  size(9, 2, '12x18', true),
+  size(10, 11, '12x36'),
+  size(12, 11, '12x18', true),
+  size(13, 16, '12x36'),
+  size(2, 22, '12x18'),
+  size(3, 23, '12x18'),
+  size(4, 3, '12x36'),
+  size(5, 8, '12x36'),
+  size(6, 40, ''),
 ]
 const customers: Customer[] = []
 
@@ -37,6 +53,9 @@ const { default: NewOrderPage } = await import('./pages/NewOrderPage')
 
 const exemptHints = () =>
   Array.from(document.querySelectorAll('.p-hints'), (h) => h.textContent ?? '').filter((t) => t.includes('billed separately'))
+
+const section = (heading: string) => screen.getAllByRole('heading', { level: 2 }).find((h) => h.textContent === heading)!.closest('section')!
+const optionTexts = (select: HTMLElement) => Array.from((select as HTMLSelectElement).options, (o) => o.textContent)
 
 const renderForm = async () => {
   render(
@@ -70,17 +89,49 @@ describe('new order form', () => {
     expect(screen.getByText(/get Bunch ₹50 added automatically/)).toBeInTheDocument()
   })
 
-  it('tells a collection customer only Crystal is outside the total, in both sheet sections', async () => {
+  it('tells a collection customer only Crystal is outside the sheet total', async () => {
     await renderForm()
-    expect(exemptHints()).toEqual([
-      'Crystal is billed separately and not counted in the total.',
-      'Crystal is billed separately and not counted in the total.',
-    ])
+    expect(exemptHints()).toEqual(['Crystal is billed separately and not counted in the total.'])
+  })
+
+  it('never offers the loose-only 12x18 in the Sheets section', async () => {
+    await renderForm()
+    const sheets = section('2Sheets')
+    const [type, , sizeSelect] = within(sheets).getAllByRole('combobox')
+    expect(optionTexts(type)).toContain('Normal Velvet')
+    expect(optionTexts(sizeSelect)).toEqual(['12x36', '8x24'])
+    expect(within(sheets).queryByRole('combobox', { name: 'Coating' })).toBeNull()
+  })
+
+  it('offers only Normal High / NTR Slim, 12x36 / 12x18 and a coating choice in Loose sheets', async () => {
+    await renderForm()
+    const loose = section('3Loose sheets')
+    fireEvent.click(within(loose).getByRole('button', { name: /Add loose sheet type/ }))
+    const [type, finish, coating, sizeSelect] = within(loose).getAllByRole('combobox')
+    expect(optionTexts(type)).toEqual(['Select…', 'Normal High', 'NTR Slim'])
+    expect(optionTexts(finish)).toEqual(['Gloss', 'Matt'])
+    expect(optionTexts(coating)).toEqual(['No coating', 'Coating'])
+    expect(optionTexts(sizeSelect)).toEqual(['12x36', '12x18'])
+  })
+
+  it('shows the coating price only to managers and admins', async () => {
+    await renderForm()
+    expect(section('3Loose sheets').textContent).not.toMatch(/coating \+₹/)
+    cleanup()
+    auth.isOffice = true
+    await renderForm()
+    expect(section('3Loose sheets').textContent).toMatch(/coating \+₹5 on Gloss/)
   })
 
   it('cannot submit with neither sheets nor other products', async () => {
     await renderForm()
     expect(screen.getByRole('button', { name: /Add sheets or a product/ })).toBeDisabled()
+  })
+
+  it('has no album name field and no advance field until a counter customer is picked', async () => {
+    await renderForm()
+    expect(screen.queryByText(/Album \/ design name/)).toBeNull()
+    expect(screen.queryByText(/Advance paid/)).toBeNull()
   })
 
   it('says other products can be ordered alone', async () => {

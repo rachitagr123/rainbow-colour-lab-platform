@@ -3,11 +3,12 @@ import { totalSheets } from './api'
 import { money, num, slipDate } from './format'
 import { CATEGORY_LABEL, CATEGORY_ORDER, type FullOrder } from './types'
 
-const SLIP_PHONES = ['93005 99405', '94253 23919', '79876 27054']
+const SLIP_PHONES = ['+91-79876-27054', '+91-93005-99405', '+91-94253-24286']
 
 export function Slip({ order, showPrices }: { order: FullOrder; showPrices: boolean }) {
   const cols = showPrices ? 5 : 3
   const sheets = totalSheets(order)
+  const isCounter = order.customer_type === 'counter'
   const balance = (order.total ?? 0) - (order.advance ?? 0)
 
   return (
@@ -17,9 +18,9 @@ export function Slip({ order, showPrices }: { order: FullOrder; showPrices: bool
         <div className="slip__addr">
           {business.address}
           <br />
-          Mob: {SLIP_PHONES.join(', ')}
-          <br />
-          {business.inquiryEmail}
+          <span className="slip__contact">
+            Mob: {SLIP_PHONES.join(',')} · Email: {business.inquiryEmail}
+          </span>
         </div>
       </header>
 
@@ -33,13 +34,10 @@ export function Slip({ order, showPrices }: { order: FullOrder; showPrices: bool
           Order No: <b className="slip__no">{order.order_no}</b>
         </div>
         <div>
-          Album: <b>{order.album_name || '—'}</b>
+          Mob: <b>{order.phone || '—'}</b>
         </div>
         <div className="slip__right">
           Date: <b>{slipDate(order.order_date)}</b>
-        </div>
-        <div>
-          Mob: <b>{order.phone || '—'}</b>
         </div>
       </div>
 
@@ -83,14 +81,18 @@ export function Slip({ order, showPrices }: { order: FullOrder; showPrices: bool
                 <td colSpan={4}>TOTAL</td>
                 <td className="r">{money(order.total)}</td>
               </tr>
-              <tr className="slip__sum">
-                <td colSpan={4}>ADVANCE</td>
-                <td className="r">{money(order.advance)}</td>
-              </tr>
-              <tr className="slip__sum">
-                <td colSpan={4}>BALANCE</td>
-                <td className="r">{money(balance)}</td>
-              </tr>
+              {isCounter && (
+                <>
+                  <tr className="slip__sum">
+                    <td colSpan={4}>ADVANCE</td>
+                    <td className="r">{money(order.advance)}</td>
+                  </tr>
+                  <tr className="slip__sum">
+                    <td colSpan={4}>BALANCE</td>
+                    <td className="r">{money(balance)}</td>
+                  </tr>
+                </>
+              )}
             </>
           )}
         </tbody>

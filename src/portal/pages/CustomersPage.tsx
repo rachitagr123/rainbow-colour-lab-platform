@@ -127,7 +127,8 @@ function DefaultsPanel({
       for (const s of sizes) {
         const e = sizeEdits[s.id]
         if (!e) continue
-        const size = cleanSize(e.size) || s.size
+        // Loose-only 12x18 keeps its label; create_order checks it by name
+        const size = s.loose_only ? s.size : cleanSize(e.size) || s.size
         // Alias sizes keep their labels; only in-use can change here.
         if (isRateAliasOf12x36(s.size)) {
           if (e.active !== s.active) {
@@ -281,6 +282,10 @@ function DefaultsPanel({
                                 {alias ? (
                                   <span className="p-muted">
                                     {s.size} <small>· same as 12x36</small>
+                                  </span>
+                                ) : s.loose_only ? (
+                                  <span>
+                                    {s.size} <small className="p-muted">· loose sheets only</small>
                                   </span>
                                 ) : (
                                   <input
@@ -598,6 +603,7 @@ function CustomerPanel({
               {s.size || '—'}
               {finish ? ` · ${finish}` : ''}
               {alias ? ' · same as 12x36' : ''}
+              {s.loose_only ? ' · loose sheets only' : ''}
             </td>
             <td className="r p-muted">
               {money(def)}

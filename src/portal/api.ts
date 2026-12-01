@@ -4,7 +4,7 @@ import { CATEGORY_ORDER, type Customer, type FullOrder, type Item, type ItemSize
 export async function listItems(includeInactive = false) {
   let query = supabase
     .from('items')
-    .select('id, name, category, sort, active, finishes, quota_exempt_for, allows_fixed_billing')
+    .select('id, name, category, sort, active, finishes, quota_exempt_for, allows_fixed_billing, loose_allowed')
     .order('sort')
     .order('name')
   if (!includeInactive) query = query.eq('active', true)
@@ -13,6 +13,7 @@ export async function listItems(includeInactive = false) {
   return (data ?? []).map((row) => ({
     ...(row as Item),
     allows_fixed_billing: Boolean((row as Item).allows_fixed_billing),
+    loose_allowed: Boolean((row as Item).loose_allowed),
   }))
 }
 
@@ -23,11 +24,11 @@ export async function listCustomers() {
 }
 
 export async function listItemSizes(includeInactive = false) {
-  let query = supabase.from('item_sizes').select('id, item_id, size, sort, active').order('sort').order('size')
+  let query = supabase.from('item_sizes').select('id, item_id, size, sort, active, loose_only').order('sort').order('size')
   if (!includeInactive) query = query.eq('active', true)
   const { data, error } = await query
   if (error) throw error
-  return (data ?? []) as ItemSize[]
+  return (data ?? []).map((s) => ({ ...(s as ItemSize), loose_only: Boolean((s as ItemSize).loose_only) }))
 }
 
 /** Map key for a size + finish rate. Finish is '' when the item has no Gloss/Matt choice. */
