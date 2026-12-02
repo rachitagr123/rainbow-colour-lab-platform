@@ -2,7 +2,7 @@ import type { Session } from '@supabase/supabase-js'
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { logClientEvent } from './activity'
 import { loginIdToEmail, supabase } from './supabase'
-import type { Profile } from './types'
+import type { CustomerScope, Profile } from './types'
 
 interface AuthState {
   loading: boolean
@@ -26,10 +26,9 @@ async function fetchProfile(userId: string) {
     .maybeSingle()
   if (!data) return null
   const row = data as Profile
-  return {
-    ...row,
-    customer_scope: row.customer_scope === 'counter' || row.customer_scope === 'collection' ? row.customer_scope : 'both',
-  }
+  const scope: CustomerScope =
+    row.customer_scope === 'counter' || row.customer_scope === 'collection' ? row.customer_scope : 'both'
+  return { ...row, customer_scope: scope }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
