@@ -52,6 +52,26 @@ describe('printed slip', () => {
     expect(text()).toContain('BALANCE')
   })
 
+  it('shows a repairing order with its own repaired-sheets count', () => {
+    const base = order({}).lines[0]
+    render(
+      <Slip
+        order={order({
+          customer_type: 'collection',
+          lines: [
+            { ...base, id: 1, category: 'repair', qty: 4, counts_in_total: true },
+            { ...base, id: 2, item_name: 'Cover Normal', finish: null, category: 'repair', qty: 1, counts_in_total: false },
+            { ...base, id: 3, item_name: 'Repairing charge', finish: null, size: '', category: 'repair', qty: 1, counts_in_total: false },
+          ],
+        })}
+        showPrices={false}
+      />,
+    )
+    expect(text()).toContain('REPAIRING')
+    expect(text()).toContain('Repaired sheets4')
+    expect(text()).not.toContain('Total sheets')
+  })
+
   it('has no advance or balance for collection customers', () => {
     render(<Slip order={order({ customer_type: 'collection', advance: 0 })} showPrices />)
     expect(text()).toContain('TOTAL')

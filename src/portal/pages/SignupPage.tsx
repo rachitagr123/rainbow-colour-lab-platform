@@ -2,12 +2,15 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { homeHeroLogo } from '../../data/siteData'
 import { useAuth } from '../auth'
+import { CustomerScopeToggle } from '../CustomerTypeToggle'
 import { errorMessage, supabase } from '../supabase'
+import { CUSTOMER_SCOPE_LABEL, type CustomerScope } from '../types'
 
 export default function SignupPage() {
   const { signIn } = useAuth()
   const navigate = useNavigate()
   const [form, setForm] = useState({ fullName: '', phone: '', loginId: '', password: '', confirm: '' })
+  const [scope, setScope] = useState<CustomerScope>('both')
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -25,6 +28,7 @@ export default function SignupPage() {
       p_password: form.password,
       p_full_name: form.fullName,
       p_phone: form.phone,
+      p_customer_scope: scope,
     })
     setBusy(false)
     if (err) return setError(errorMessage(err))
@@ -43,8 +47,8 @@ export default function SignupPage() {
             <div className="p-pending__icon">✓</div>
             <h1>Account created</h1>
             <p className="p-login__sub">
-              Your login ID is <b>{form.loginId.trim().toLowerCase()}</b>. The admin needs to approve your account before you can enter
-              orders.
+              Your login ID is <b>{form.loginId.trim().toLowerCase()}</b> · booking type{' '}
+              <b>{CUSTOMER_SCOPE_LABEL[scope]}</b>. The admin needs to approve your account before you can enter orders.
             </p>
             <button
               type="button"
@@ -122,6 +126,15 @@ export default function SignupPage() {
                   autoComplete="new-password"
                 />
               </label>
+              <div className="p-field">
+                <span>
+                  Booking type <small>· which customers you book for</small>
+                </span>
+                <CustomerScopeToggle value={scope} onChange={setScope} />
+                <small className="p-hint">
+                  Counter = counter customers only · Collection = collection only · Both = all customers. Admin can change this later.
+                </small>
+              </div>
             </div>
 
             <button className="p-btn p-btn--grad p-btn--lg p-btn--block" disabled={busy} style={{ marginTop: '1.3rem' }}>

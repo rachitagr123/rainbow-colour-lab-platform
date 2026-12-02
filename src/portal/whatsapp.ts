@@ -1,4 +1,4 @@
-import { totalSheets } from './api'
+import { repairedSheets, totalSheets } from './api'
 import { money, slipDate, waNumber } from './format'
 import { CATEGORY_LABEL, CATEGORY_ORDER, type FullOrder } from './types'
 
@@ -17,7 +17,9 @@ export function whatsappText(order: FullOrder, total: number | null) {
     parts.push('', `*${CATEGORY_LABEL[cat]}*`)
     for (const l of lines) parts.push(`• ${l.item_name}${l.size ? ` (${l.size})` : ''} – ${l.qty}`)
   }
-  parts.push('', `Total sheets: ${totalSheets(order)}`)
+  const repaired = repairedSheets(order)
+  if (totalSheets(order) > 0 || repaired === 0) parts.push('', `Total sheets: ${totalSheets(order)}`)
+  if (repaired > 0) parts.push('', `Repaired sheets: ${repaired}`)
   if (total != null) parts.push(`*Total amount: ${money(total)}*`)
   if (order.notes) parts.push(`Note: ${order.notes}`)
   parts.push('', 'Thank you! – Rainbow Colour Lab, Jabalpur')

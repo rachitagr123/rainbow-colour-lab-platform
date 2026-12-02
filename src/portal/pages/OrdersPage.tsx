@@ -4,7 +4,7 @@ import { deleteOrder, listUsernamesById, loadOrdersBetween, totalSheets } from '
 import { useAuth } from '../auth'
 import { money, num, prettyDate, shiftDate, todayIST } from '../format'
 import { errorMessage } from '../supabase'
-import { STATUS_LABEL, type FullOrder, type OrderStatus } from '../types'
+import { STATUS_LABEL, staffSeesCustomerType, type FullOrder, type OrderStatus } from '../types'
 
 const STATUS_PILL: Record<OrderStatus, string> = {
   new: 'p-pill--violet',
@@ -23,13 +23,14 @@ async function withCreators(list: FullOrder[], asAdmin: boolean) {
 }
 
 export default function OrdersPage() {
-  const { isAdmin, isOffice } = useAuth()
+  const { isAdmin, isOffice, profile } = useAuth()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const date = params.get('date') || todayIST()
   const [result, setResult] = useState<{ date: string; orders?: FullOrder[]; error?: string } | null>(null)
   const [q, setQ] = useState('')
   const [busyNo, setBusyNo] = useState<number | null>(null)
+  const scope = profile?.customer_scope
 
   const reload = () =>
     loadOrdersBetween(date, date, isOffice)
@@ -66,8 +67,13 @@ export default function OrdersPage() {
   }
 
   const current = result?.date === date ? result : null
-  const orders = current?.orders ?? null
+  const loaded = current?.orders ?? null
   const error = current?.error ?? null
+
+  const orders = useMemo(() => {
+    if (!loaded) return null
+    return loaded.filter((o) => staffSeesCustomerType(o.customer_type, scope, isOffice))
+  }, [loaded, scope, isOffice])
 
   const setDate = (d: string) => setParams(d === todayIST() ? {} : { date: d })
 

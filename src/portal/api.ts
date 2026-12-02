@@ -138,6 +138,11 @@ export function totalSheets(order: Pick<FullOrder, 'lines'>) {
     .reduce((sum, l) => sum + l.qty, 0)
 }
 
+/** Sheets in the Repairing section; the repaired cover and the Repairing charge have counts_in_total = false. */
+export function repairedSheets(order: Pick<FullOrder, 'lines'>) {
+  return order.lines.filter((l) => l.category === 'repair' && l.counts_in_total).reduce((sum, l) => sum + l.qty, 0)
+}
+
 export function lineLabel(line: Pick<OrderLine, 'item_name' | 'size' | 'qty'>) {
   return `${line.item_name}${line.size ? ` ${line.size}` : ''} × ${line.qty}`
 }

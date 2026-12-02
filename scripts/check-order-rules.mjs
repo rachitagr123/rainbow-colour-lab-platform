@@ -122,15 +122,16 @@ async function tempCustomer(type) {
   temp.push(data.id)
   return data
 }
-async function order(cust, lines) {
+async function order(cust, lines, advance) {
   created++
   const { data, error } = await sb.rpc('create_order', {
     p_customer_id: cust.id, p_album_name: 'CHECK SCRIPT – safe to delete', p_notes: '', p_phone: '', p_order_date: null, p_lines: lines,
+    ...(advance != null ? { p_advance: advance } : {}),
   })
   if (error) return { error }
   const { data: o } = await sb
     .from('orders')
-    .select('order_no, customer_type, order_lines(item_name, category, size, qty, counts_in_total, order_line_amounts(rate, amount)), order_amounts(total)')
+    .select('order_no, customer_type, order_lines(item_name, category, size, qty, counts_in_total, order_line_amounts(rate, amount)), order_amounts(total, advance)')
     .eq('order_no', data.order_no)
     .single()
   return { order: o }
@@ -166,16 +167,33 @@ try {
     }
   }
 
-  section('Collection: loose sheets only')
+  section('Collection: loose sheets only (coating, 12x18)')
   {
-    const { order: o, error } = await order(collection, [{ item_size_id: NH24.id, qty: 10, finish: 'Matt', loose: true }])
+    const nh18 = size('Normal High', '12x18')
+    ok('Normal High has a loose-only 12x18 size', Boolean(nh18))
+    const { order: o, error } = await order(collection, [
+      { item_size_id: NH12.id, qty: 10, finish: 'Gloss', loose: true, coating: true },
+      { item_size_id: NH12.id, qty: 2, finish: 'Matt', loose: true, coating: true },
+      ...(nh18 ? [{ item_size_id: nh18.id, qty: 3, finish: 'Gloss', loose: true }] : []),
+    ])
     ok('order saves', !error, error?.message)
     if (o) {
-      const l = lineOf(o, 'Normal High')
-      ok('line saved as Loose sheets', l.category === 'loose', l.category)
-      ok('12x24 billed at the 12x36 Matt rate', Number(l.order_line_amounts.rate) === nhMatt, `₹${l.order_line_amounts.rate}`)
+      const gc = o.order_lines.find((l) => l.item_name === 'Normal High Gloss + Coating')
+      const mc = o.order_lines.find((l) => l.item_name === 'Normal High Matt + Coating')
+      ok('lines saved as Loose sheets', o.order_lines.every((l) => l.category === 'loose'))
+      ok('Gloss + coating = Gloss rate + ₹5', Number(gc?.order_line_amounts.rate) === nhGloss + 5, `₹${gc?.order_line_amounts.rate}`)
+      ok('Matt + coating = Matt rate (no extra)', Number(mc?.order_line_amounts.rate) === nhMatt, `₹${mc?.order_line_amounts.rate}`)
+      if (nh18) {
+        const l18 = o.order_lines.find((l) => l.size === '12x18')
+        ok('12x18 uses its own rate', Number(l18?.order_line_amounts.rate) === price(nh18.id, 'Gloss'), `₹${l18?.order_line_amounts.rate}`)
+      }
       ok('no Bunch for loose sheets', !hasBunch(o))
-      ok('total = 10 × Matt rate', total(o) === 10 * nhMatt, `₹${total(o)}`)
+    }
+    const { error: loose24 } = await order(collection, [{ item_size_id: NH24.id, qty: 10, finish: 'Matt', loose: true }])
+    ok('loose 12x24 is refused (only 12x36 / 12x18)', Boolean(loose24), loose24?.message)
+    if (nh18) {
+      const { error: sheet18 } = await order(collection, [{ item_size_id: nh18.id, qty: 5, finish: 'Gloss' }])
+      ok('12x18 in the Sheets section is refused', Boolean(sheet18), sheet18?.message)
     }
   }
 
@@ -289,6 +307,70 @@ try {
       ok('total = sheets + Crystal + Emboss + Bunch', total(o) === expected, `₹${total(o)}, expected ₹${expected}`)
     }
   }
+  section('Advance at booking')
+  {
+    const { order: o, error } = await order(counter, [{ item_size_id: NH12.id, qty: 10, finish: 'Gloss' }], 200)
+    ok('counter order with advance saves', !error, error?.message)
+    const adv = o && Number(o.order_amounts?.advance ?? o.order_amounts?.[0]?.advance)
+    if (o) ok('advance ₹200 stored', adv === 200, `₹${adv}`)
+    const { error: collAdv } = await order(collection, [{ item_size_id: NH12.id, qty: 10, finish: 'Gloss' }], 100)
+    ok('advance on a collection order is refused', Boolean(collAdv), collAdv?.message)
+  }
+
+  section('Repairing')
+  {
+    const rcItem = items.find((i) => i.category === 'repair' && i.name === 'Repairing charge')
+    const rc = rcItem && sizes.find((s) => s.item_id === rcItem.id)
+    ok('Repairing charge item exists', Boolean(rc))
+    const charge = rc ? price(rc.id) : 300
+    ok('Repairing charge default is ₹300', charge === 300, `₹${charge}`)
+    const coverRate = price(coverSize.id)
+    const R = (x) => ({ ...x, repair: true })
+    const repairLines = (o) => o.order_lines.filter((l) => l.category === 'repair')
+    const chargeLine = (o) => o.order_lines.find((l) => l.item_name === 'Repairing charge')
+
+    {
+      const { order: o, error } = await order(collection, [R({ item_size_id: NH12.id, qty: 5, finish: 'Gloss' })])
+      ok('sheets-only repair saves', !error, error?.message)
+      if (o) {
+        ok('all lines are Repairing', repairLines(o).length === o.order_lines.length)
+        ok('repairing charge added once', Number(chargeLine(o)?.order_line_amounts.amount) === charge)
+        ok('no Bunch on a repair', !hasBunch(o))
+        ok('repaired sheets are not in Total sheets', counted(o) === 0, `${counted(o)}`)
+        ok('total = 5 × sheet rate + charge', total(o) === 5 * nhGloss + charge, `₹${total(o)}, expected ₹${5 * nhGloss + charge}`)
+      }
+    }
+    {
+      const { order: o, error } = await order(collection, [
+        R({ item_size_id: NH12.id, qty: 3, finish: 'Matt' }),
+        R({ item_size_id: coverSize.id, qty: 1 }),
+      ])
+      ok('sheets + cover repair saves', !error, error?.message)
+      if (o) ok('total = sheets + cover + charge', total(o) === 3 * nhMatt + coverRate + charge, `₹${total(o)}, expected ₹${3 * nhMatt + coverRate + charge}`)
+    }
+    {
+      const { order: o, error } = await order(collection, [R({ item_size_id: coverSize.id, qty: 1 })])
+      ok('cover-only repair saves', !error, error?.message)
+      if (o) {
+        ok('no repairing charge on a cover-only repair', !chargeLine(o))
+        ok('total = cover only', total(o) === coverRate, `₹${total(o)}, expected ₹${coverRate}`)
+      }
+    }
+    if (rc) {
+      await sb.from('customer_rates').upsert({ customer_id: counter.id, item_size_id: rc.id, finish: '', rate: 450, billing: 'per_unit' }, { onConflict: 'customer_id,item_size_id,finish' })
+      const { order: o, error } = await order(counter, [R({ item_size_id: NH12.id, qty: 1, finish: 'Gloss' })])
+      ok('customer-specific repairing charge saves', !error, error?.message)
+      if (o) ok('customer charge ₹450 used instead of ₹300', Number(chargeLine(o)?.order_line_amounts.amount) === 450, `₹${chargeLine(o)?.order_line_amounts.amount}`)
+      await sb.from('customer_rates').delete().eq('customer_id', counter.id).eq('item_size_id', rc.id)
+    }
+    const { error: mixed } = await order(collection, [R({ item_size_id: NH12.id, qty: 2, finish: 'Gloss' }), { item_size_id: NH12.id, qty: 10, finish: 'Gloss' }])
+    ok('repair mixed with album sheets is refused', Boolean(mixed), mixed?.message)
+    const { error: twoCovers } = await order(collection, [R({ item_size_id: coverSize.id, qty: 1 }), R({ item_size_id: size('Cover Normal', '8x24')?.id ?? coverSize.id, qty: 1 })])
+    ok('two repair covers are refused', Boolean(twoCovers), twoCovers?.message)
+    const { error: repairQr } = await order(collection, [R({ item_size_id: qr.id, qty: 1 })])
+    ok('a product in Repairing is refused', Boolean(repairQr), repairQr?.message)
+  }
+
   if (process.env.STAFF_PW) {
     section('Staff login')
     const staff = createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false } })

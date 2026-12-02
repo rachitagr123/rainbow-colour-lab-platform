@@ -1,7 +1,10 @@
 export type Role = 'admin' | 'manager' | 'staff'
 
-/** 'loose' exists only on order lines: a sheet item entered in the Loose sheets section. */
-export type Category = 'sheet' | 'loose' | 'cover' | 'box' | 'product' | 'bunch'
+/**
+ * 'loose' exists only on order lines: a sheet item entered in the Loose sheets section.
+ * 'repair' on order lines holds repaired sheets / cover and the Repairing charge; as an item category it is only the charge.
+ */
+export type Category = 'sheet' | 'loose' | 'cover' | 'box' | 'product' | 'repair' | 'bunch'
 
 export const CATEGORY_LABEL: Record<Category, string> = {
   sheet: 'Sheets',
@@ -9,13 +12,14 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   cover: 'Cover',
   box: 'Box & combos',
   product: 'Other products',
+  repair: 'Repairing',
   bunch: 'Bunch',
 }
 
-export const CATEGORY_ORDER: Category[] = ['sheet', 'loose', 'cover', 'box', 'product', 'bunch']
+export const CATEGORY_ORDER: Category[] = ['sheet', 'loose', 'cover', 'box', 'product', 'repair', 'bunch']
 
 /** Categories an item itself can belong to (no 'loose'). */
-export const ITEM_CATEGORIES: Category[] = ['sheet', 'cover', 'box', 'product', 'bunch']
+export const ITEM_CATEGORIES: Category[] = ['sheet', 'cover', 'box', 'product', 'repair', 'bunch']
 
 export type OrderStatus = 'new' | 'printing' | 'ready' | 'delivered'
 
@@ -26,12 +30,23 @@ export const STATUS_LABEL: Record<OrderStatus, string> = {
   delivered: 'Delivered',
 }
 
+/** Which customers a staff member may pick on New album order. Admin / manager ignore this. */
+export type CustomerScope = 'counter' | 'collection' | 'both'
+
+export const CUSTOMER_SCOPE_LABEL: Record<CustomerScope, string> = {
+  counter: 'Counter',
+  collection: 'Collection',
+  both: 'Both',
+}
+
 export interface Profile {
   id: string
   username: string
   role: Role
   approved: boolean
   full_name: string | null
+  /** Staff booking personality. Managers/admins still see every customer. */
+  customer_scope: CustomerScope
 }
 
 /** How a customer rate is billed. Fixed total is only offered for items with allows_fixed_billing (Minibook). */
@@ -79,6 +94,12 @@ export type CustomerType = 'collection' | 'counter'
 export const CUSTOMER_TYPE_LABEL: Record<CustomerType, string> = {
   collection: 'Collection',
   counter: 'Counter',
+}
+
+/** Admin/manager and "both" staff see every type; counter/collection staff see only that type. */
+export function staffSeesCustomerType(type: CustomerType, scope: CustomerScope | undefined, isOffice: boolean) {
+  if (isOffice || !scope || scope === 'both') return true
+  return type === scope
 }
 
 export interface Customer {

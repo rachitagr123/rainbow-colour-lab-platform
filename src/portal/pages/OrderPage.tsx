@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { logClientEvent } from '../activity'
 import { deleteOrder, loadOrder, totalSheets } from '../api'
 import { useAuth } from '../auth'
 import { money, prettyDate } from '../format'
 import { Slip } from '../Slip'
 import { whatsappLink } from '../whatsapp'
 import { errorMessage, supabase } from '../supabase'
-import { STATUS_LABEL, type FullOrder, type OrderStatus } from '../types'
+import { CUSTOMER_SCOPE_LABEL, STATUS_LABEL, staffSeesCustomerType, type FullOrder, type OrderStatus } from '../types'
 
 export default function OrderPage() {
   const { orderNo } = useParams()
   const navigate = useNavigate()
-  const { isOffice: isAdmin } = useAuth()
+  const { isOffice: isAdmin, profile } = useAuth()
   const [params, setParams] = useSearchParams()
   const isNew = params.get('new') === '1'
   const [order, setOrder] = useState<FullOrder | null>(null)
@@ -22,6 +23,9 @@ export default function OrderPage() {
   const [saved, setSaved] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
   const printed = useRef(false)
+  const lastPrintLog = useRef(0)
+  const showPricesRef = useRef(showPrices)
+  showPricesRef.current = showPrices
 
   const [waTotal, setWaTotal] = useState<number | null>(null)
 
@@ -29,11 +33,16 @@ export default function OrderPage() {
     loadOrder(Number(orderNo), isAdmin)
       .then((o) => {
         if (!o) return setError('Order not found.')
+        if (!staffSeesCustomerType(o.customer_type, profile?.customer_scope, isAdmin)) {
+          return setError(
+            `This is a ${o.customer_type} order. Your booking type is ${CUSTOMER_SCOPE_LABEL[profile?.customer_scope ?? 'both']}, so you cannot open it.`,
+          )
+        }
         setOrder(o)
         setAdvance(String(o.advance ?? 0))
       })
       .catch((e) => setError(errorMessage(e)))
-  }, [orderNo, isAdmin])
+  }, [orderNo, isAdmin, profile?.customer_scope])
 
   // Staff cannot read order amounts, so the WhatsApp total comes from a function that returns only the total.
   useEffect(() => {
@@ -62,10 +71,42 @@ export default function OrderPage() {
     window.setTimeout(() => window.print(), 400)
   }, [order, params, setParams])
 
+  // Log when a slip is printed (button, auto-print after submit, or Ctrl/Cmd+P).
+  useEffect(() => {
+    if (!order) return
+    const onAfterPrint = () => {
+      const now = Date.now()
+      if (now - lastPrintLog.current < 2500) return
+      lastPrintLog.current = now
+      const copy = showPricesRef.current ? 'admin copy with prices' : 'customer copy'
+      void logClientEvent('order.print', {
+        target: `order:${order.order_no}`,
+        summary: `Printed single slip · order ${order.order_no} · ${order.customer_name} (${copy})`,
+        details: {
+          kind: 'single',
+          order_no: order.order_no,
+          customer: order.customer_name,
+          with_prices: showPricesRef.current,
+          after_submit: isNew,
+        },
+      })
+    }
+    window.addEventListener('afterprint', onAfterPrint)
+    return () => window.removeEventListener('afterprint', onAfterPrint)
+  }, [order, isNew])
+
   if (error) return <div className="p-alert p-alert--error">{error}</div>
   if (!order) return <div className="p-loading">Loading order…</div>
 
   const waHref = whatsappLink(order, isAdmin ? (order.total ?? null) : waTotal)
+
+  const logWhatsApp = () => {
+    void logClientEvent('order.whatsapp', {
+      target: `order:${order.order_no}`,
+      summary: `Opened WhatsApp · order ${order.order_no} · ${order.customer_name}${order.phone ? ` · ${order.phone}` : ''}`,
+      details: { order_no: order.order_no, customer: order.customer_name, phone: order.phone },
+    })
+  }
 
   const saveAdmin = async (patch: { status?: OrderStatus; advance?: number }) => {
     setSaving(true)
@@ -147,7 +188,7 @@ export default function OrderPage() {
               <button type="button" className="p-btn" onClick={() => window.print()}>
                 🖨 Print slip
               </button>
-              <a className="p-btn p-btn--wa" href={waHref} target="_blank" rel="noreferrer">
+              <a className="p-btn p-btn--wa" href={waHref} target="_blank" rel="noreferrer" onClick={logWhatsApp}>
                 Send on WhatsApp
               </a>
             </div>

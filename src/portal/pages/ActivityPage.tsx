@@ -16,7 +16,11 @@ interface Activity {
 const GROUPS = {
   all: { label: 'Everything', match: () => true },
   login: { label: 'Logins & logouts', match: (a: string) => a === 'login' || a === 'logout' },
-  order: { label: 'Orders', match: (a: string) => a.startsWith('order.') },
+  order: { label: 'Orders', match: (a: string) => a.startsWith('order.') && !a.startsWith('order.print') && a !== 'order.whatsapp' },
+  print: {
+    label: 'Prints & WhatsApp',
+    match: (a: string) => a === 'order.print' || a === 'order.print_day' || a === 'order.whatsapp',
+  },
   rate: { label: 'Rate changes', match: (a: string) => a.startsWith('rate.') },
   customer: { label: 'Customers', match: (a: string) => a.startsWith('customer.') },
   catalogue: { label: 'Items & sizes', match: (a: string) => a.startsWith('item.') || a.startsWith('size.') },
@@ -32,6 +36,9 @@ const ACTION_LABEL: Record<string, string> = {
   'order.advance': 'Advance',
   'order.total': 'Order total',
   'order.delete': 'Order deleted',
+  'order.print': 'Printed slip',
+  'order.print_day': 'Printed all day',
+  'order.whatsapp': 'WhatsApp',
   'rate.customer': 'Customer rate',
   'rate.default': 'Default rate',
   'customer.create': 'New customer',
@@ -54,6 +61,7 @@ const ACTION_PILL = (action: string) => {
   if (action.endsWith('.delete')) return 'p-pill--red'
   if (action.startsWith('rate.')) return 'p-pill--amber'
   if (action === 'order.create') return 'p-pill--green'
+  if (action === 'order.print' || action === 'order.print_day' || action === 'order.whatsapp') return 'p-pill--grey'
   return 'p-pill--violet'
 }
 
@@ -107,7 +115,10 @@ export default function ActivityPage() {
       <div className="p-head">
         <div>
           <h1>Activity log</h1>
-          <p>Every login, order and change made in Album Desk, with who did it. Only admin can see this page.</p>
+          <p>
+            Every login, order, print, WhatsApp open and change in Album Desk, with who did it. Only admin can see this page. Use the
+            “Prints &amp; WhatsApp” filter to see slips printed today.
+          </p>
         </div>
       </div>
 

@@ -1,6 +1,8 @@
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { homeHeroLogo } from '../data/siteData'
 import { useAuth } from './auth'
+import { CustomerScopeTag } from './CustomerTypeToggle'
+import { CUSTOMER_SCOPE_LABEL } from './types'
 
 export function RequireAuth({
   adminOnly = false,
@@ -37,8 +39,14 @@ function PendingApproval() {
           <div className="p-pending__icon">⏳</div>
           <h1>Waiting for approval</h1>
           <p className="p-login__sub">
-            Hi {profile?.full_name || profile?.username}, your account <b>{profile?.username}</b> has been created. The admin needs to approve it
-            before you can enter orders. Please check again later.
+            Hi {profile?.full_name || profile?.username}, your account <b>{profile?.username}</b> has been created
+            {profile?.customer_scope ? (
+              <>
+                {' '}
+                as a <b>{CUSTOMER_SCOPE_LABEL[profile.customer_scope]}</b> booking person
+              </>
+            ) : null}
+            . The admin needs to approve it before you can enter orders. Please check again later.
           </p>
           <div className="p-grid p-g2">
             <button type="button" className="p-btn" onClick={() => window.location.reload()}>
@@ -107,6 +115,7 @@ export default function PortalLayout() {
               <span className={`p-role${isAdmin ? ' p-role--admin' : ''}${profile?.role === 'manager' ? ' p-role--manager' : ''}`}>
                 {badge}
               </span>
+              {profile?.role === 'staff' && profile.customer_scope && <CustomerScopeTag scope={profile.customer_scope} />}
             </div>
             <button type="button" className="p-btn p-btn--sm" onClick={logout}>
               Log out

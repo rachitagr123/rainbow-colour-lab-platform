@@ -1,5 +1,5 @@
 import { business, homeHeroLogo } from '../data/siteData'
-import { totalSheets } from './api'
+import { repairedSheets, totalSheets } from './api'
 import { money, num, slipDate } from './format'
 import { CATEGORY_LABEL, CATEGORY_ORDER, type FullOrder } from './types'
 
@@ -8,6 +8,7 @@ const SLIP_PHONES = ['+91-79876-27054', '+91-93005-99405', '+91-94253-24286']
 export function Slip({ order, showPrices }: { order: FullOrder; showPrices: boolean }) {
   const cols = showPrices ? 5 : 3
   const sheets = totalSheets(order)
+  const repaired = repairedSheets(order)
   const isCounter = order.customer_type === 'counter'
   const balance = (order.total ?? 0) - (order.advance ?? 0)
 
@@ -70,11 +71,20 @@ export function Slip({ order, showPrices }: { order: FullOrder; showPrices: bool
               )),
             ]
           })}
-          <tr className="slip__sum">
-            <td colSpan={2}>Total sheets</td>
-            <td className="r">{sheets}</td>
-            {showPrices && <td colSpan={2} />}
-          </tr>
+          {(sheets > 0 || repaired === 0) && (
+            <tr className="slip__sum">
+              <td colSpan={2}>Total sheets</td>
+              <td className="r">{sheets}</td>
+              {showPrices && <td colSpan={2} />}
+            </tr>
+          )}
+          {repaired > 0 && (
+            <tr className="slip__sum">
+              <td colSpan={2}>Repaired sheets</td>
+              <td className="r">{repaired}</td>
+              {showPrices && <td colSpan={2} />}
+            </tr>
+          )}
           {showPrices && (
             <>
               <tr className="slip__grand">

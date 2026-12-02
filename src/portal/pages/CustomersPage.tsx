@@ -398,7 +398,7 @@ function DefaultsPanel({
       <div className="p-additem">
         <input className="p-input" placeholder="Item name (e.g. Pearl Sheet)" value={newItem.name} onChange={(e) => setNewItem({ ...newItem, name: e.target.value })} />
         <select className="p-input p-select" value={newItem.category} onChange={(e) => setNewItem({ ...newItem, category: e.target.value as Category })}>
-          {ITEM_CATEGORIES.filter((c) => c !== 'bunch').map((c) => (
+          {ITEM_CATEGORIES.filter((c) => c !== 'bunch' && c !== 'repair').map((c) => (
             <option key={c} value={c}>
               {CATEGORY_LABEL[c]}
             </option>
@@ -789,6 +789,10 @@ export default function CustomersPage() {
   const [defaults, setDefaults] = useState<Map<string, number>>(new Map())
   const [sel, setSel] = useState<Selection>({ kind: 'defaults' })
   const [q, setQ] = useState('')
+  const [typeFilter, setTypeFilter] = useState<{ counter: boolean; collection: boolean }>({
+    counter: true,
+    collection: true,
+  })
   const [error, setError] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
   const reload = () => setVersion((v) => v + 1)
@@ -806,8 +810,21 @@ export default function CustomersPage() {
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return s ? customers.filter((c) => c.name.toLowerCase().includes(s) || (c.phone ?? '').includes(s)) : customers
-  }, [customers, q])
+    return customers.filter((c) => {
+      if (!typeFilter[c.customer_type]) return false
+      if (!s) return true
+      return c.name.toLowerCase().includes(s) || (c.phone ?? '').includes(s)
+    })
+  }, [customers, q, typeFilter])
+
+  const toggleType = (t: 'counter' | 'collection') => {
+    setTypeFilter((prev) => {
+      const next = { ...prev, [t]: !prev[t] }
+      // Keep at least one type on so the list never goes blank by accident.
+      if (!next.counter && !next.collection) return prev
+      return next
+    })
+  }
 
   const selected = sel.kind === 'customer' ? customers.find((c) => c.id === sel.id) ?? null : null
 
@@ -828,6 +845,24 @@ export default function CustomersPage() {
       <div className="p-cols">
         <div className="p-card p-list">
           <input className="p-input p-search" placeholder={`Search ${customers.length} customers…`} value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="p-type-filter" role="group" aria-label="Filter by customer type">
+            <button
+              type="button"
+              className={`p-type-filter__btn p-type-filter__btn--counter${typeFilter.counter ? ' is-on' : ''}`}
+              aria-pressed={typeFilter.counter}
+              onClick={() => toggleType('counter')}
+            >
+              Counter
+            </button>
+            <button
+              type="button"
+              className={`p-type-filter__btn p-type-filter__btn--collection${typeFilter.collection ? ' is-on' : ''}`}
+              aria-pressed={typeFilter.collection}
+              onClick={() => toggleType('collection')}
+            >
+              Collection
+            </button>
+          </div>
           <button
             type="button"
             className={`p-list__item p-list__item--defaults${sel.kind === 'defaults' ? ' is-active' : ''}`}

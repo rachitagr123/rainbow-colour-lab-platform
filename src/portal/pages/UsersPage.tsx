@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../auth'
+import { CustomerScopeTag, CustomerScopeToggle } from '../CustomerTypeToggle'
 import { prettyDateTime } from '../format'
 import { errorMessage, supabase } from '../supabase'
-import type { Role } from '../types'
+import { CUSTOMER_SCOPE_LABEL, type CustomerScope, type Role } from '../types'
 
 interface UserRow {
   id: string
@@ -13,6 +14,11 @@ interface UserRow {
   approved: boolean
   created_at: string
   last_sign_in_at: string | null
+  customer_scope: CustomerScope
+}
+
+function asScope(v: unknown): CustomerScope {
+  return v === 'counter' || v === 'collection' ? v : 'both'
 }
 
 /** [label, staff, manager] — admin always has every permission. */
@@ -20,6 +26,7 @@ const PERMISSIONS: [string, boolean, boolean][] = [
   ['Enter new album orders', true, true],
   ['Print slip & send on WhatsApp (no prices)', true, true],
   ['Add a new customer (name + phone)', true, true],
+  ['See only Counter / Collection customers (by booking type)', true, false],
   ['See rates, amounts & totals', false, true],
   ['Edit customer rate lists & default prices', false, true],
   ['Print all albums for a date (with prices)', false, true],
@@ -64,7 +71,12 @@ export default function UsersPage() {
   useEffect(() => {
     supabase.rpc('admin_list_users').then(({ data, error: e }) => {
       if (e) return setError(errorMessage(e))
-      setUsers((data ?? []) as UserRow[])
+      setUsers(
+        ((data ?? []) as UserRow[]).map((u) => ({
+          ...u,
+          customer_scope: asScope(u.customer_scope),
+        })),
+      )
     })
   }, [version])
 
@@ -90,6 +102,13 @@ export default function UsersPage() {
   const remove = (u: UserRow) => {
     if (!window.confirm(`Delete the account “${u.username}”? Their past orders are kept.`)) return
     act(`${u.username} deleted.`, supabase.rpc('admin_delete_user', { p_user_id: u.id }))
+  }
+  const setScope = (u: UserRow, scope: CustomerScope) => {
+    if (scope === u.customer_scope) return
+    act(
+      `${u.username} is now ${CUSTOMER_SCOPE_LABEL[scope]} booking.`,
+      supabase.rpc('admin_set_customer_scope', { p_user_id: u.id, p_customer_scope: scope }),
+    )
   }
 
   const strength = [pw.length >= 8, /\d/.test(pw), /[A-Z]/.test(pw) && /[a-z]/.test(pw), /[^A-Za-z0-9]/.test(pw)].filter(Boolean).length
@@ -117,7 +136,10 @@ export default function UsersPage() {
       <div className="p-head">
         <div>
           <h1>Users &amp; passwords</h1>
-          <p>Approve new staff accounts, remove access, and reset passwords. Only admin can open this page — managers cannot.</p>
+          <p>
+            Approve new staff accounts, set Counter / Collection / Both booking type, remove access, and reset passwords. Only admin can open
+            this page — managers cannot.
+          </p>
         </div>
       </div>
 
@@ -137,6 +159,7 @@ export default function UsersPage() {
                   <thead>
                     <tr>
                       <th>Person</th>
+                      <th>Booking</th>
                       <th>Signed up</th>
                       <th className="r" />
                     </tr>
@@ -146,6 +169,13 @@ export default function UsersPage() {
                       <tr key={u.id}>
                         <td>
                           <Avatar u={u} />
+                        </td>
+                        <td>
+                          {u.role === 'staff' ? (
+                            <CustomerScopeToggle value={u.customer_scope} onChange={(s) => setScope(u, s)} size="sm" />
+                          ) : (
+                            <CustomerScopeTag scope={u.customer_scope} />
+                          )}
                         </td>
                         <td className="p-muted">{prettyDateTime(u.created_at)}</td>
                         <td className="r p-nowrap">
@@ -175,6 +205,7 @@ export default function UsersPage() {
                   <tr>
                     <th>User</th>
                     <th>Role</th>
+                    <th>Booking type</th>
                     <th>Last sign-in</th>
                     <th className="r" />
                   </tr>
@@ -191,6 +222,15 @@ export default function UsersPage() {
                         >
                           {roleBadge(u.role)}
                         </span>
+                      </td>
+                      <td>
+                        {u.role === 'staff' ? (
+                          <CustomerScopeToggle value={u.customer_scope} onChange={(s) => setScope(u, s)} size="sm" />
+                        ) : u.role === 'manager' ? (
+                          <span className="p-muted">All customers</span>
+                        ) : (
+                          <span className="p-muted">—</span>
+                        )}
                       </td>
                       <td className="p-muted">{prettyDateTime(u.last_sign_in_at)}</td>
                       <td className="r p-nowrap">

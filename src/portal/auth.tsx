@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js'
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { logClientEvent } from './activity'
 import { loginIdToEmail, supabase } from './supabase'
 import type { Profile } from './types'
 
@@ -20,10 +21,15 @@ const AuthContext = createContext<AuthState | null>(null)
 async function fetchProfile(userId: string) {
   const { data } = await supabase
     .from('profiles')
-    .select('id, username, role, approved, full_name')
+    .select('id, username, role, approved, full_name, customer_scope')
     .eq('id', userId)
     .maybeSingle()
-  return (data as Profile | null) ?? null
+  if (!data) return null
+  const row = data as Profile
+  return {
+    ...row,
+    customer_scope: row.customer_scope === 'counter' || row.customer_scope === 'collection' ? row.customer_scope : 'both',
+  }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -66,10 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signOut = useCallback(async () => {
-    await supabase.rpc('log_client_event', { p_action: 'logout' }).then(
-      () => undefined,
-      () => undefined,
-    )
+    await logClientEvent('logout')
     await supabase.auth.signOut()
   }, [])
 

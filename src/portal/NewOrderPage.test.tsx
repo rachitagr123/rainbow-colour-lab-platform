@@ -3,7 +3,10 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Customer, Item, ItemSize } from './types'
 
-const auth = vi.hoisted(() => ({ isOffice: false }))
+const auth = vi.hoisted(() => ({
+  isOffice: false,
+  profile: { id: '1', username: 'staff', role: 'staff' as const, approved: true, full_name: null, customer_scope: 'both' as const },
+}))
 
 vi.mock('./auth', () => ({ useAuth: () => auth }))
 vi.mock('./supabase', () => ({ supabase: {}, errorMessage: (e: unknown) => String(e) }))
@@ -25,6 +28,7 @@ const items: Item[] = [
   item({ id: 3, name: 'Cover Normal', category: 'cover', sort: 20 }),
   item({ id: 8, name: '5 in 1 combo', category: 'box', sort: 40 }),
   item({ id: 40, name: 'QR Code', category: 'product', sort: 50 }),
+  item({ id: 60, name: 'Repairing charge', category: 'repair', sort: 60 }),
 ]
 const size = (id: number, item_id: number, s: string, loose_only = false): ItemSize => ({ id, item_id, size: s, sort: id, active: true, loose_only })
 const sizes: ItemSize[] = [
@@ -39,6 +43,7 @@ const sizes: ItemSize[] = [
   size(4, 3, '12x36'),
   size(5, 8, '12x36'),
   size(6, 40, ''),
+  size(14, 60, ''),
 ]
 const customers: Customer[] = []
 
@@ -74,7 +79,7 @@ describe('new order form', () => {
   it('shows the sections in order', async () => {
     await renderForm()
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
-    expect(headings).toEqual(['1Customer', '2Sheets', '3Loose sheets', '4Cover', '5Box & combos', '6Other products', '7Notes', 'Order summary'])
+    expect(headings).toEqual(['1Customer', '2Sheets', '3Loose sheets', '4Cover', '5Box & combos', '6Other products', '7Repairing', '8Notes', 'Order summary'])
   })
 
   it('never shows a rupee amount to staff', async () => {
@@ -132,6 +137,14 @@ describe('new order form', () => {
     await renderForm()
     expect(screen.queryByText(/Album \/ design name/)).toBeNull()
     expect(screen.queryByText(/Advance paid/)).toBeNull()
+  })
+
+  it('locks the album sections once a repairing row is added', async () => {
+    await renderForm()
+    expect(screen.queryByText(/sections 2 to 6 are locked/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Add repair sheet/ }))
+    expect(screen.getByText(/sections 2 to 6 are locked/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Add repair cover/ })).toBeInTheDocument()
   })
 
   it('says other products can be ordered alone', async () => {

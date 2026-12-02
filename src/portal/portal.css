@@ -366,6 +366,17 @@
   background: #fef2f2;
   color: var(--red);
 }
+.portal .p-lock-note {
+  background: #f3edff;
+  color: var(--violet);
+  margin: 0;
+}
+.portal .p-locked {
+  opacity: 0.45;
+  filter: grayscale(0.4);
+  pointer-events: none;
+  user-select: none;
+}
 .portal .p-alert--ok {
   background: #f0fdf4;
   color: var(--green);
@@ -1171,7 +1182,7 @@
   overflow-y: auto;
 }
 .portal .p-list .p-search {
-  margin-bottom: 0.7rem;
+  margin-bottom: 0.45rem;
 }
 .portal .p-list__item {
   display: flex;
@@ -1670,6 +1681,14 @@
   background: var(--btn-bg);
   color: #fff;
 }
+.portal .p-toggle--sm {
+  padding: 0.15rem;
+  gap: 0.15rem;
+}
+.portal .p-toggle--sm button {
+  padding: 0.28rem 0.65rem;
+  font-size: 0.74rem;
+}
 .portal span.p-ctype {
   display: inline-block;
   padding: 0.1rem 0.45rem;
@@ -1687,6 +1706,48 @@
 .portal span.p-ctype--counter {
   background: #ffedd5;
   color: #c2410c;
+}
+.portal span.p-ctype--both {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+.portal .p-user .p-ctype {
+  margin-left: 0.15rem;
+}
+.portal .p-hint {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+.portal .p-type-filter {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 0.65rem;
+}
+.portal .p-type-filter__btn {
+  flex: 1;
+  border: 1px solid var(--line-2);
+  background: #fff;
+  border-radius: 999px;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  cursor: pointer;
+}
+.portal .p-type-filter__btn--counter.is-on {
+  background: #ffedd5;
+  border-color: #fdba74;
+  color: #c2410c;
+}
+.portal .p-type-filter__btn--collection.is-on {
+  background: #ede9fe;
+  border-color: #c4b5fd;
+  color: var(--violet);
 }
 
 /* ── Smaller screens ── */

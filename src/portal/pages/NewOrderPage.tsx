@@ -6,7 +6,26 @@ import { todayIST } from '../format'
 import { errorMessage, supabase } from '../supabase'
 import { CustomerTypeTag, CustomerTypeToggle } from '../CustomerTypeToggle'
 import { orderFormReady, quotaError, quotaFor, type Quota } from '../sheetQuota'
-import { COATING_PLUS, LOOSE_SIZES, type Category, type Customer, type CustomerType, type Item, type ItemSize } from '../types'
+import {
+  COATING_PLUS,
+  LOOSE_SIZES,
+  type Category,
+  type Customer,
+  type CustomerScope,
+  type CustomerType,
+  type Item,
+  type ItemSize,
+  staffSeesCustomerType,
+} from '../types'
+
+function customersForScope(list: Customer[], scope: CustomerScope | undefined, isOffice: boolean) {
+  return list.filter((c) => staffSeesCustomerType(c.customer_type, scope, isOffice))
+}
+
+function typeOptionsForScope(scope: CustomerScope | undefined, isOffice: boolean): CustomerType[] {
+  if (isOffice || !scope || scope === 'both') return ['counter', 'collection']
+  return [scope]
+}
 
 interface Row {
   key: number
@@ -33,11 +52,13 @@ function CustomerPicker({
   selected,
   onSelect,
   onCreated,
+  typeOptions,
 }: {
   customers: Customer[]
   selected: Customer | null
   onSelect: (c: Customer | null) => void
   onCreated: (c: Customer) => void
+  typeOptions: CustomerType[]
 }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -70,7 +91,7 @@ function CustomerPicker({
     setOpen(false)
     setNewName(query.trim())
     setNewPhone('')
-    setNewType('')
+    setNewType(typeOptions.length === 1 ? typeOptions[0] : '')
     setError(null)
   }
 
@@ -117,7 +138,7 @@ function CustomerPicker({
         <div className="p-newcust">
           <input className="p-input" placeholder="Customer / studio name" value={newName} onChange={(e) => setNewName(e.target.value)} autoFocus />
           <input className="p-input" placeholder="WhatsApp number" inputMode="tel" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} />
-          <CustomerTypeToggle value={newType} onChange={setNewType} />
+          <CustomerTypeToggle value={newType} onChange={setNewType} options={typeOptions} />
           {error && <div className="p-alert p-alert--error">{error}</div>}
           <div className="p-row-actions">
             <button type="button" className="p-btn p-btn--grad p-btn--sm" onClick={saveNew} disabled={saving}>
@@ -485,18 +506,23 @@ function SheetSection({
 
 export default function NewOrderPage() {
   const navigate = useNavigate()
-  const { isOffice } = useAuth()
+  const { isOffice, profile } = useAuth()
   const [items, setItems] = useState<Item[]>([])
   const [sizes, setSizes] = useState<ItemSize[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
+  const scope = profile?.customer_scope
+  const visibleCustomers = useMemo(() => customersForScope(customers, scope, isOffice), [customers, scope, isOffice])
+  const typeOptions = useMemo(() => typeOptionsForScope(scope, isOffice), [scope, isOffice])
 
   const [customer, setCustomer] = useState<Customer | null>(null)
   const [phone, setPhone] = useState('')
   const [date, setDate] = useState(todayIST())
   const [advance, setAdvance] = useState('')
   const [notes, setNotes] = useState('')
-  const [rows, setRows] = useState<Record<Category, Row[]>>({ sheet: [], loose: [], cover: [], box: [], product: [], bunch: [] })
+  /** rows.repair holds repaired sheets; the one repaired cover lives in repairCover. */
+  const [rows, setRows] = useState<Record<Category, Row[]>>({ sheet: [], loose: [], cover: [], box: [], product: [], repair: [], bunch: [] })
+  const [repairCover, setRepairCover] = useState<Row[]>([])
   /** Target sheet counts; counted sheet quantities must add up to these before submit. */
   const [sheetTotal, setSheetTotal] = useState('')
   const [looseTotal, setLooseTotal] = useState('')
@@ -542,17 +568,29 @@ export default function NewOrderPage() {
     setAdvance('')
   }
 
-  const filled = (Object.entries(rows) as [Category, Row[]][]).flatMap(([cat, list]) =>
-    list.filter((r) => r.sizeId && Number(r.qty) > 0).map((r) => ({ ...r, loose: cat === 'loose' })),
-  )
+  const isFilled = (r: Row) => Boolean(r.sizeId) && Number(r.qty) > 0
+  const filled = [
+    ...(Object.entries(rows) as [Category, Row[]][]).flatMap(([cat, list]) =>
+      list.filter(isFilled).map((r) => ({ ...r, loose: cat === 'loose', repair: cat === 'repair' })),
+    ),
+    ...repairCover.filter(isFilled).map((r) => ({ ...r, loose: false, repair: true })),
+  ]
+  /** A repairing order cannot have anything else, so each side locks the other. */
+  const repairUsed = rows.repair.length > 0 || repairCover.length > 0
+  const otherUsed =
+    sheetTotal !== '' ||
+    looseTotal !== '' ||
+    (['sheet', 'loose', 'cover', 'box', 'product'] as Category[]).some((cat) => rows[cat].some(isFilled))
+  const hasRepair = rows.repair.some(isFilled) || repairCover.some(isFilled)
+  const repairSheets = rows.repair.filter(isFilled).reduce((s, r) => s + Number(r.qty), 0)
   const finishOf = (r: Row) => {
     const finishes = items.find((i) => i.id === r.itemId)?.finishes ?? []
     return finishes.length ? r.finish || finishes[0] : null
   }
-  const rowName = (r: Row & { loose: boolean }) => {
+  const rowName = (r: Row & { loose: boolean; repair: boolean }) => {
     const name = items.find((i) => i.id === r.itemId)?.name ?? ''
     const finish = finishOf(r)
-    return `${finish ? `${name} ${finish}` : name}${r.loose && r.coating ? ' + Coating' : ''}${r.loose ? ' (loose)' : ''}`
+    return `${finish ? `${name} ${finish}` : name}${r.loose && r.coating ? ' + Coating' : ''}${r.loose ? ' (loose)' : ''}${r.repair ? ' (repair)' : ''}`
   }
   const sizeName = (id: number | '') => sizes.find((s) => s.id === id)?.size ?? ''
 
@@ -563,8 +601,8 @@ export default function NewOrderPage() {
   const looseQ = quotaFor(looseTotal, rows.loose, isExempt)
   const anyTotal = sheetQ.target > 0 || looseQ.target > 0
   const usingSheets = anyTotal || sheetQ.count > 0 || looseQ.count > 0
-  const hasProducts = rows.product.some((r) => r.sizeId && Number(r.qty) > 0)
-  const ready = orderFormReady(sheetQ, looseQ, hasProducts)
+  const hasProducts = rows.product.some(isFilled)
+  const ready = orderFormReady(sheetQ, looseQ, hasProducts || hasRepair)
   const isCounter = customer?.customer_type === 'counter'
 
   const submit = async (e: FormEvent) => {
@@ -576,8 +614,8 @@ export default function NewOrderPage() {
       if (!anyTotal) return setError('Enter the total number of sheets (or loose sheets) first.')
       const quotaMsg = quotaError('sheets', sheetQ) ?? quotaError('loose sheets', looseQ)
       if (quotaMsg) return setError(quotaMsg)
-    } else if (!hasProducts) {
-      return setError('Add sheets, or an other product such as Minibook.')
+    } else if (!hasProducts && !hasRepair) {
+      return setError('Add sheets, an other product such as Minibook, or a repairing job.')
     }
 
     const advanceAmount = isCounter ? Number(advance) || 0 : 0
@@ -595,6 +633,7 @@ export default function NewOrderPage() {
         finish: finishOf(r),
         loose: r.loose,
         coating: r.loose && r.coating,
+        repair: r.repair,
       })),
       ...(advanceAmount > 0 ? { p_advance: advanceAmount } : {}),
     })
@@ -630,13 +669,14 @@ export default function NewOrderPage() {
             </div>
             <div className="p-grid p-g2">
               <CustomerPicker
-                customers={customers}
+                customers={visibleCustomers}
                 selected={customer}
                 onSelect={selectCustomer}
                 onCreated={(c) => {
                   setCustomers((cs) => [...cs, c].sort((a, b) => a.name.localeCompare(b.name)))
                   selectCustomer(c)
                 }}
+                typeOptions={typeOptions}
               />
               <div className="p-grid p-g2 p-align-start">
                 <label className="p-field">
@@ -673,6 +713,12 @@ export default function NewOrderPage() {
             </div>
           </section>
 
+          {repairUsed && (
+            <div className="p-alert p-lock-note">
+              Repairing order — sections 2 to 6 are locked. Remove the repairing rows to make a normal album order.
+            </div>
+          )}
+          <div className={`p-stack${repairUsed ? ' p-locked' : ''}`} inert={repairUsed}>
           <SheetSection
             num={2}
             title="Sheets"
@@ -741,11 +787,52 @@ export default function NewOrderPage() {
               defaultQty="1"
             />
           </section>
+          </div>
+
+          <section className={`p-card${otherUsed && !repairUsed ? ' p-locked' : ''}`} inert={otherUsed && !repairUsed}>
+            <div className="p-card__head">
+              <h2>
+                <span className="p-num">7</span>Repairing
+              </h2>
+              <small>Repair work on an album · sheets and up to 1 cover · made as its own order</small>
+            </div>
+            {!byCat('repair').length ? (
+              <p className="p-hints">Repairing will be available after the database update (022) is run.</p>
+            ) : otherUsed && !repairUsed ? (
+              <p className="p-hints">Clear sections 2 to 6 to make a repairing order — it cannot be mixed with other items.</p>
+            ) : (
+              <>
+                <p className="p-sub-label">Sheets to repair</p>
+                <LineRows
+                  rows={rows.repair}
+                  items={byCat('sheet')}
+                  sizes={sheetSizes}
+                  onChange={setCat('repair')}
+                  addLabel="Add repair sheet"
+                  hintLabel="Sheet types"
+                />
+                <p className="p-sub-label">Cover to repair</p>
+                <LineRows
+                  rows={repairCover}
+                  items={byCat('cover')}
+                  sizes={sizes}
+                  onChange={setRepairCover}
+                  addLabel="Add repair cover"
+                  hintLabel="Covers"
+                  single
+                />
+                <p className="p-hints">
+                  The repairing charge{isOffice ? ' (₹300 default, set per customer)' : ''} is added once when sheets are repaired. A
+                  cover-only repair is billed the cover only. No Bunch.
+                </p>
+              </>
+            )}
+          </section>
 
           <section className="p-card">
             <div className="p-card__head">
               <h2>
-                <span className="p-num">7</span>Notes
+                <span className="p-num">8</span>Notes
               </h2>
               <small>Printed on the slip</small>
             </div>
@@ -777,6 +864,12 @@ export default function NewOrderPage() {
                   {looseQ.count}
                   {looseQ.target > 0 ? ` · ${looseQ.left} left` : ''}
                 </b>
+              </div>
+            )}
+            {repairUsed && (
+              <div className="p-sum-row">
+                <span>Repaired sheets</span>
+                <b>{repairSheets}</b>
               </div>
             )}
             <div className="p-sum-row">

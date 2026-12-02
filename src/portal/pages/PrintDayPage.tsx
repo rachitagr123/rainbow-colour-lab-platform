@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { logClientEvent } from '../activity'
 import { loadOrdersBetween } from '../api'
 import { prettyDate } from '../format'
 import { Slip } from '../Slip'
@@ -15,6 +16,11 @@ export default function PrintDayPage() {
   const [orders, setOrders] = useState<FullOrder[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [withPrices, setWithPrices] = useState(true)
+  const lastPrintLog = useRef(0)
+  const ordersRef = useRef(orders)
+  const withPricesRef = useRef(withPrices)
+  ordersRef.current = orders
+  withPricesRef.current = withPrices
 
   useEffect(() => {
     const prev = document.title
@@ -28,6 +34,34 @@ export default function PrintDayPage() {
     loadOrdersBetween(date, date, true)
       .then((list) => setOrders([...list].sort((a, b) => a.order_no - b.order_no)))
       .catch((e) => setError(errorMessage(e)))
+  }, [date])
+
+  useEffect(() => {
+    const onAfterPrint = () => {
+      const list = ordersRef.current
+      if (!list?.length) return
+      const now = Date.now()
+      if (now - lastPrintLog.current < 2500) return
+      lastPrintLog.current = now
+      const slips = slipCount(list)
+      const nos = list.map((o) => o.order_no)
+      void logClientEvent('order.print_day', {
+        target: `date:${date}`,
+        summary: `Printed all albums · ${prettyDate(date)} · ${list.length} orders · ${slips} slips${
+          withPricesRef.current ? ' with prices' : ' without prices'
+        } (orders ${nos[0]}${nos.length > 1 ? `–${nos[nos.length - 1]}` : ''})`,
+        details: {
+          kind: 'day',
+          date,
+          album_count: list.length,
+          slip_count: slips,
+          with_prices: withPricesRef.current,
+          order_nos: nos,
+        },
+      })
+    }
+    window.addEventListener('afterprint', onAfterPrint)
+    return () => window.removeEventListener('afterprint', onAfterPrint)
   }, [date])
 
   return (
