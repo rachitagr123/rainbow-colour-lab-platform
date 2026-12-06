@@ -116,8 +116,8 @@ export default function ActivityPage() {
         <div>
           <h1>Activity log</h1>
           <p>
-            Every login, order, print, WhatsApp open and change in Album Desk, with who did it. Only admin can see this page. Use the
-            “Prints &amp; WhatsApp” filter to see slips printed today.
+            Every login, order, print, WhatsApp open and change in Album Desk, with who did it. Only admin can see this page. Prints are
+            listed on the day they were printed (not the album date) — use “Prints &amp; WhatsApp” to filter.
           </p>
         </div>
       </div>

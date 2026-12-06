@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { logClientEvent } from '../activity'
+import { logClientEvent, logPrintOnce } from '../activity'
 import { deleteOrder, loadOrder, totalSheets } from '../api'
 import { useAuth } from '../auth'
 import { money, prettyDate } from '../format'
@@ -23,11 +23,28 @@ export default function OrderPage() {
   const [saved, setSaved] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
   const printed = useRef(false)
-  const lastPrintLog = useRef(0)
+  const orderRef = useRef<FullOrder | null>(null)
   const showPricesRef = useRef(showPrices)
+  const isNewRef = useRef(isNew)
   showPricesRef.current = showPrices
+  isNewRef.current = isNew
 
   const [waTotal, setWaTotal] = useState<number | null>(null)
+
+  const logSinglePrint = (o: FullOrder) => {
+    const copy = showPricesRef.current ? 'admin copy with prices' : 'customer copy'
+    logPrintOnce('order.print', `order:${o.order_no}`, {
+      target: `order:${o.order_no}`,
+      summary: `Printed single slip · order ${o.order_no} · ${o.customer_name} (${copy})`,
+      details: {
+        kind: 'single',
+        order_no: o.order_no,
+        customer: o.customer_name,
+        with_prices: showPricesRef.current,
+        after_submit: isNewRef.current,
+      },
+    })
+  }
 
   useEffect(() => {
     loadOrder(Number(orderNo), isAdmin)
@@ -63,42 +80,44 @@ export default function OrderPage() {
   }, [order])
 
   useEffect(() => {
+    orderRef.current = order
+  }, [order])
+
+  useEffect(() => {
     if (!order || printed.current || params.get('print') !== '1') return
     printed.current = true
     const next = new URLSearchParams(params)
     next.delete('print')
     setParams(next, { replace: true })
+    // Log when we open the print dialog (afterprint is unreliable, especially on macOS).
+    logSinglePrint(order)
     window.setTimeout(() => window.print(), 400)
   }, [order, params, setParams])
 
-  // Log when a slip is printed (button, auto-print after submit, or Ctrl/Cmd+P).
+  // Ctrl/Cmd+P fallback — browsers often skip afterprint, but print media usually flips.
   useEffect(() => {
-    if (!order) return
-    const onAfterPrint = () => {
-      const now = Date.now()
-      if (now - lastPrintLog.current < 2500) return
-      lastPrintLog.current = now
-      const copy = showPricesRef.current ? 'admin copy with prices' : 'customer copy'
-      void logClientEvent('order.print', {
-        target: `order:${order.order_no}`,
-        summary: `Printed single slip · order ${order.order_no} · ${order.customer_name} (${copy})`,
-        details: {
-          kind: 'single',
-          order_no: order.order_no,
-          customer: order.customer_name,
-          with_prices: showPricesRef.current,
-          after_submit: isNew,
-        },
-      })
+    const mql = window.matchMedia('print')
+    const onChange = (e: MediaQueryListEvent) => {
+      if (!e.matches || !orderRef.current) return
+      logSinglePrint(orderRef.current)
     }
-    window.addEventListener('afterprint', onAfterPrint)
-    return () => window.removeEventListener('afterprint', onAfterPrint)
-  }, [order, isNew])
+    if (mql.addEventListener) mql.addEventListener('change', onChange)
+    else mql.addListener(onChange)
+    return () => {
+      if (mql.removeEventListener) mql.removeEventListener('change', onChange)
+      else mql.removeListener(onChange)
+    }
+  }, [])
 
   if (error) return <div className="p-alert p-alert--error">{error}</div>
   if (!order) return <div className="p-loading">Loading order…</div>
 
   const waHref = whatsappLink(order, isAdmin ? (order.total ?? null) : waTotal)
+
+  const printSlip = () => {
+    logSinglePrint(order)
+    window.print()
+  }
 
   const logWhatsApp = () => {
     void logClientEvent('order.whatsapp', {
@@ -185,7 +204,7 @@ export default function OrderPage() {
 
           <div className="p-actions">
             <div className="p-g2 p-grid">
-              <button type="button" className="p-btn" onClick={() => window.print()}>
+              <button type="button" className="p-btn" onClick={printSlip}>
                 🖨 Print slip
               </button>
               <a className="p-btn p-btn--wa" href={waHref} target="_blank" rel="noreferrer" onClick={logWhatsApp}>

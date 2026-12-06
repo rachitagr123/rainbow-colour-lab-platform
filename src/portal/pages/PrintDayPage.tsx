@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { logClientEvent } from '../activity'
+import { logPrintOnce } from '../activity'
 import { loadOrdersBetween } from '../api'
 import { prettyDate } from '../format'
 import { Slip } from '../Slip'
@@ -16,11 +16,30 @@ export default function PrintDayPage() {
   const [orders, setOrders] = useState<FullOrder[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [withPrices, setWithPrices] = useState(true)
-  const lastPrintLog = useRef(0)
   const ordersRef = useRef(orders)
   const withPricesRef = useRef(withPrices)
   ordersRef.current = orders
   withPricesRef.current = withPrices
+
+  const logDayPrint = (list: FullOrder[]) => {
+    if (!list.length) return
+    const slips = slipCount(list)
+    const nos = list.map((o) => o.order_no)
+    logPrintOnce('order.print_day', `date:${date}`, {
+      target: `date:${date}`,
+      summary: `Printed all albums · ${prettyDate(date)} · ${list.length} orders · ${slips} slips${
+        withPricesRef.current ? ' with prices' : ' without prices'
+      } (orders ${nos[0]}${nos.length > 1 ? `–${nos[nos.length - 1]}` : ''})`,
+      details: {
+        kind: 'day',
+        date,
+        album_count: list.length,
+        slip_count: slips,
+        with_prices: withPricesRef.current,
+        order_nos: nos,
+      },
+    })
+  }
 
   useEffect(() => {
     const prev = document.title
@@ -36,33 +55,26 @@ export default function PrintDayPage() {
       .catch((e) => setError(errorMessage(e)))
   }, [date])
 
+  // Ctrl/Cmd+P fallback when the Print button was not used.
   useEffect(() => {
-    const onAfterPrint = () => {
-      const list = ordersRef.current
-      if (!list?.length) return
-      const now = Date.now()
-      if (now - lastPrintLog.current < 2500) return
-      lastPrintLog.current = now
-      const slips = slipCount(list)
-      const nos = list.map((o) => o.order_no)
-      void logClientEvent('order.print_day', {
-        target: `date:${date}`,
-        summary: `Printed all albums · ${prettyDate(date)} · ${list.length} orders · ${slips} slips${
-          withPricesRef.current ? ' with prices' : ' without prices'
-        } (orders ${nos[0]}${nos.length > 1 ? `–${nos[nos.length - 1]}` : ''})`,
-        details: {
-          kind: 'day',
-          date,
-          album_count: list.length,
-          slip_count: slips,
-          with_prices: withPricesRef.current,
-          order_nos: nos,
-        },
-      })
+    const mql = window.matchMedia('print')
+    const onChange = (e: MediaQueryListEvent) => {
+      if (!e.matches || !ordersRef.current?.length) return
+      logDayPrint(ordersRef.current)
     }
-    window.addEventListener('afterprint', onAfterPrint)
-    return () => window.removeEventListener('afterprint', onAfterPrint)
+    if (mql.addEventListener) mql.addEventListener('change', onChange)
+    else mql.addListener(onChange)
+    return () => {
+      if (mql.removeEventListener) mql.removeEventListener('change', onChange)
+      else mql.removeListener(onChange)
+    }
   }, [date])
+
+  const printAll = () => {
+    if (!orders?.length) return
+    logDayPrint(orders)
+    window.print()
+  }
 
   return (
     <div className="p-printday">
@@ -84,7 +96,7 @@ export default function PrintDayPage() {
             <Link className="p-btn" to={`/admin/orders?date=${date}`}>
               ← Back
             </Link>
-            <button type="button" className="p-btn p-btn--grad" disabled={!orders?.length} onClick={() => window.print()}>
+            <button type="button" className="p-btn p-btn--grad" disabled={!orders?.length} onClick={printAll}>
               🖨 Print {orders ? slipCount(orders) : ''} slips
             </button>
           </div>
