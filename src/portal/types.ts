@@ -45,7 +45,7 @@ export interface Profile {
   role: Role
   approved: boolean
   full_name: string | null
-  /** Staff booking personality. Managers/admins still see every customer. */
+  /** Booking personality for staff and managers. Admin ignores this and always sees everyone. */
   customer_scope: CustomerScope
 }
 
@@ -96,9 +96,12 @@ export const CUSTOMER_TYPE_LABEL: Record<CustomerType, string> = {
   counter: 'Counter',
 }
 
-/** Admin/manager and "both" staff see every type; counter/collection staff see only that type. */
-export function staffSeesCustomerType(type: CustomerType, scope: CustomerScope | undefined, isOffice: boolean) {
-  if (isOffice || !scope || scope === 'both') return true
+/**
+ * Who may see a customer / order of this type.
+ * Admin always sees everyone. Staff and managers honour Counter / Collection / Both.
+ */
+export function staffSeesCustomerType(type: CustomerType, scope: CustomerScope | undefined, isAdmin: boolean) {
+  if (isAdmin || !scope || scope === 'both') return true
   return type === scope
 }
 

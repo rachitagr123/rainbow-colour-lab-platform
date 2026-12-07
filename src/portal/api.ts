@@ -43,7 +43,7 @@ export function isRateAliasOf12x36(size: string) {
   return RATE_ALIAS_OF_12x36.has(size)
 }
 
-/** Default rate per item size (+ finish). Admin only — RLS returns nothing for staff. */
+/** Default rate per item size (+ finish). Office can read; only admin can write (RLS). */
 export async function listDefaultRates() {
   const { data, error } = await supabase.from('item_size_prices').select('item_size_id, finish, default_rate')
   if (error) throw error

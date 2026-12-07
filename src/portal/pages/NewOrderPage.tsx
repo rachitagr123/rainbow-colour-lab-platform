@@ -18,12 +18,12 @@ import {
   staffSeesCustomerType,
 } from '../types'
 
-function customersForScope(list: Customer[], scope: CustomerScope | undefined, isOffice: boolean) {
-  return list.filter((c) => staffSeesCustomerType(c.customer_type, scope, isOffice))
+function customersForScope(list: Customer[], scope: CustomerScope | undefined, isAdmin: boolean) {
+  return list.filter((c) => staffSeesCustomerType(c.customer_type, scope, isAdmin))
 }
 
-function typeOptionsForScope(scope: CustomerScope | undefined, isOffice: boolean): CustomerType[] {
-  if (isOffice || !scope || scope === 'both') return ['counter', 'collection']
+function typeOptionsForScope(scope: CustomerScope | undefined, isAdmin: boolean): CustomerType[] {
+  if (isAdmin || !scope || scope === 'both') return ['counter', 'collection']
   return [scope]
 }
 
@@ -506,14 +506,14 @@ function SheetSection({
 
 export default function NewOrderPage() {
   const navigate = useNavigate()
-  const { isOffice, profile } = useAuth()
+  const { isOffice, isAdmin, profile } = useAuth()
   const [items, setItems] = useState<Item[]>([])
   const [sizes, setSizes] = useState<ItemSize[]>([])
   const [customers, setCustomers] = useState<Customer[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const scope = profile?.customer_scope
-  const visibleCustomers = useMemo(() => customersForScope(customers, scope, isOffice), [customers, scope, isOffice])
-  const typeOptions = useMemo(() => typeOptionsForScope(scope, isOffice), [scope, isOffice])
+  const visibleCustomers = useMemo(() => customersForScope(customers, scope, isAdmin), [customers, scope, isAdmin])
+  const typeOptions = useMemo(() => typeOptionsForScope(scope, isAdmin), [scope, isAdmin])
 
   const [customer, setCustomer] = useState<Customer | null>(null)
   const [phone, setPhone] = useState('')

@@ -115,7 +115,9 @@ export default function PortalLayout() {
               <span className={`p-role${isAdmin ? ' p-role--admin' : ''}${profile?.role === 'manager' ? ' p-role--manager' : ''}`}>
                 {badge}
               </span>
-              {profile?.role === 'staff' && profile.customer_scope && <CustomerScopeTag scope={profile.customer_scope} />}
+              {(profile?.role === 'staff' || profile?.role === 'manager') && profile.customer_scope && (
+                <CustomerScopeTag scope={profile.customer_scope} />
+              )}
             </div>
             <button type="button" className="p-btn p-btn--sm" onClick={logout}>
               Log out

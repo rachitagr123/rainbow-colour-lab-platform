@@ -5,6 +5,7 @@ import type { Customer, Item, ItemSize } from './types'
 
 const auth = vi.hoisted(() => ({
   isOffice: false,
+  isAdmin: false,
   profile: { id: '1', username: 'staff', role: 'staff' as const, approved: true, full_name: null, customer_scope: 'both' as const },
 }))
 

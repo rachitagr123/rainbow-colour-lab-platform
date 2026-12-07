@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../auth'
-import { CustomerScopeTag, CustomerScopeToggle } from '../CustomerTypeToggle'
+import { CustomerScopeToggle } from '../CustomerTypeToggle'
 import { prettyDateTime } from '../format'
 import { errorMessage, supabase } from '../supabase'
 import { CUSTOMER_SCOPE_LABEL, type CustomerScope, type Role } from '../types'
@@ -26,9 +26,10 @@ const PERMISSIONS: [string, boolean, boolean][] = [
   ['Enter new album orders', true, true],
   ['Print slip & send on WhatsApp (no prices)', true, true],
   ['Add a new customer (name + phone)', true, true],
-  ['See only Counter / Collection customers (by booking type)', true, false],
+  ['Limited to Counter / Collection / Both (set by admin)', true, true],
   ['See rates, amounts & totals', false, true],
-  ['Edit customer rate lists & default prices', false, true],
+  ['Edit customer rate lists', false, true],
+  ['Edit default price list', false, false],
   ['Print all albums for a date (with prices)', false, true],
   ['Monthly summary', false, false],
   ['Approve accounts, manage users & passwords', false, false],
@@ -83,7 +84,8 @@ export default function UsersPage() {
   const reload = () => setVersion((v) => v + 1)
   const pending = users.filter((u) => !u.approved)
   const accounts = users.filter((u) => u.approved)
-  const target = users.find((u) => u.id === targetId) ?? accounts.find((u) => u.role === 'staff' && u.approved) ?? accounts[0] ?? null
+  /** Only open the form after an explicit Reset / Change password click (avoids a stuck side panel). */
+  const target = targetId ? users.find((u) => u.id === targetId) ?? null : null
 
   const act = async (label: string, call: PromiseLike<{ error: unknown }>) => {
     setActionMsg(null)
@@ -137,8 +139,8 @@ export default function UsersPage() {
         <div>
           <h1>Users &amp; passwords</h1>
           <p>
-            Approve new staff accounts, set Counter / Collection / Both booking type, remove access, and reset passwords. Only admin can open
-            this page — managers cannot.
+            Approve new staff accounts, set Counter / Collection / Both booking type for staff and managers, remove access, and reset
+            passwords. Only admin can open this page — managers cannot.
           </p>
         </div>
       </div>
@@ -146,7 +148,7 @@ export default function UsersPage() {
       {error && <div className="p-alert p-alert--error">{error}</div>}
       {actionMsg && <div className={`p-alert ${actionMsg.ok ? 'p-alert--ok' : 'p-alert--error'}`}>{actionMsg.text}</div>}
 
-      <div className="p-cols p-cols--wide">
+      <div className={`p-cols p-cols--users${target ? ' has-pw' : ''}`}>
         <div className="p-stack">
           {pending.length > 0 && (
             <div className="p-card p-card--attention">
@@ -171,10 +173,10 @@ export default function UsersPage() {
                           <Avatar u={u} />
                         </td>
                         <td>
-                          {u.role === 'staff' ? (
-                            <CustomerScopeToggle value={u.customer_scope} onChange={(s) => setScope(u, s)} size="sm" />
+                          {u.role === 'admin' ? (
+                            <span className="p-muted">—</span>
                           ) : (
-                            <CustomerScopeTag scope={u.customer_scope} />
+                            <CustomerScopeToggle value={u.customer_scope} onChange={(s) => setScope(u, s)} size="sm" />
                           )}
                         </td>
                         <td className="p-muted">{prettyDateTime(u.created_at)}</td>
@@ -224,12 +226,10 @@ export default function UsersPage() {
                         </span>
                       </td>
                       <td>
-                        {u.role === 'staff' ? (
-                          <CustomerScopeToggle value={u.customer_scope} onChange={(s) => setScope(u, s)} size="sm" />
-                        ) : u.role === 'manager' ? (
-                          <span className="p-muted">All customers</span>
-                        ) : (
+                        {u.role === 'admin' ? (
                           <span className="p-muted">—</span>
+                        ) : (
+                          <CustomerScopeToggle value={u.customer_scope} onChange={(s) => setScope(u, s)} size="sm" />
                         )}
                       </td>
                       <td className="p-muted">{prettyDateTime(u.last_sign_in_at)}</td>
@@ -287,11 +287,23 @@ export default function UsersPage() {
         </div>
 
         {target && (
-          <form className="p-card" onSubmit={submit}>
+          <form className="p-card p-pw-panel" onSubmit={submit}>
             <div className="p-card__head">
               <h2>
                 {target.id === profile?.id ? 'Change password' : 'Reset password'} · {target.username}
               </h2>
+              <button
+                type="button"
+                className="p-btn p-btn--sm"
+                onClick={() => {
+                  setTargetId(null)
+                  setMsg(null)
+                  setPw('')
+                  setPw2('')
+                }}
+              >
+                Close
+              </button>
             </div>
             <div className="p-grid">
               <label className="p-field">

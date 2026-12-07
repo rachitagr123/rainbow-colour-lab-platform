@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { logPrintOnce } from '../activity'
 import { loadOrdersBetween } from '../api'
+import { useAuth } from '../auth'
 import { prettyDate } from '../format'
 import { Slip } from '../Slip'
 import { errorMessage } from '../supabase'
-import type { FullOrder } from '../types'
+import { staffSeesCustomerType, type FullOrder } from '../types'
 
 function slipCount(orders: FullOrder[]) {
   return orders.reduce((n, o) => n + (o.two_bill_prints ? 2 : 1), 0)
@@ -13,6 +14,7 @@ function slipCount(orders: FullOrder[]) {
 
 export default function PrintDayPage() {
   const { date = '' } = useParams()
+  const { isAdmin, profile } = useAuth()
   const [orders, setOrders] = useState<FullOrder[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [withPrices, setWithPrices] = useState(true)
@@ -51,9 +53,12 @@ export default function PrintDayPage() {
 
   useEffect(() => {
     loadOrdersBetween(date, date, true)
-      .then((list) => setOrders([...list].sort((a, b) => a.order_no - b.order_no)))
+      .then((list) => {
+        const scoped = list.filter((o) => staffSeesCustomerType(o.customer_type, profile?.customer_scope, isAdmin))
+        setOrders([...scoped].sort((a, b) => a.order_no - b.order_no))
+      })
       .catch((e) => setError(errorMessage(e)))
-  }, [date])
+  }, [date, isAdmin, profile?.customer_scope])
 
   // Ctrl/Cmd+P fallback when the Print button was not used.
   useEffect(() => {

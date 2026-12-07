@@ -1174,6 +1174,26 @@
 .portal .p-cols--wide {
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
 }
+/* Users page: accounts table + optional password panel — keep columns from overlapping. */
+.portal .p-cols--users {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.2rem;
+  align-items: start;
+}
+.portal .p-cols--users.has-pw {
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+}
+.portal .p-cols--users > .p-stack {
+  min-width: 0;
+}
+.portal .p-pw-panel {
+  position: sticky;
+  top: 1rem;
+  align-self: start;
+  z-index: 2;
+  max-width: 100%;
+}
 .portal .p-list {
   padding: 0.9rem;
   position: sticky;
@@ -1756,8 +1776,13 @@
   .portal .p-order-view,
   .portal .p-cols,
   .portal .p-cols--wide,
+  .portal .p-cols--users,
+  .portal .p-cols--users.has-pw,
   .portal .p-two {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .portal .p-pw-panel {
+    position: static;
   }
   .portal .p-aside,
   .portal .p-list {

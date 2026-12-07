@@ -12,12 +12,12 @@ import { CUSTOMER_SCOPE_LABEL, STATUS_LABEL, staffSeesCustomerType, type FullOrd
 export default function OrderPage() {
   const { orderNo } = useParams()
   const navigate = useNavigate()
-  const { isOffice: isAdmin, profile } = useAuth()
+  const { isOffice, isAdmin, profile } = useAuth()
   const [params, setParams] = useSearchParams()
   const isNew = params.get('new') === '1'
   const [order, setOrder] = useState<FullOrder | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [showPrices, setShowPrices] = useState(isAdmin && !isNew)
+  const [showPrices, setShowPrices] = useState(isOffice && !isNew)
   const [advance, setAdvance] = useState('')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState<string | null>(null)
@@ -47,7 +47,7 @@ export default function OrderPage() {
   }
 
   useEffect(() => {
-    loadOrder(Number(orderNo), isAdmin)
+    loadOrder(Number(orderNo), isOffice)
       .then((o) => {
         if (!o) return setError('Order not found.')
         if (!staffSeesCustomerType(o.customer_type, profile?.customer_scope, isAdmin)) {
@@ -59,15 +59,15 @@ export default function OrderPage() {
         setAdvance(String(o.advance ?? 0))
       })
       .catch((e) => setError(errorMessage(e)))
-  }, [orderNo, isAdmin, profile?.customer_scope])
+  }, [orderNo, isOffice, isAdmin, profile?.customer_scope])
 
   // Staff cannot read order amounts, so the WhatsApp total comes from a function that returns only the total.
   useEffect(() => {
-    if (isAdmin) return
+    if (isOffice) return
     supabase.rpc('order_total', { p_order_no: Number(orderNo) }).then(({ data }) => {
       if (data != null) setWaTotal(Number(data))
     })
-  }, [orderNo, isAdmin])
+  }, [orderNo, isOffice])
 
   // Browsers use the page title as the "Save as PDF" file name.
   useEffect(() => {
@@ -112,7 +112,7 @@ export default function OrderPage() {
   if (error) return <div className="p-alert p-alert--error">{error}</div>
   if (!order) return <div className="p-loading">Loading order…</div>
 
-  const waHref = whatsappLink(order, isAdmin ? (order.total ?? null) : waTotal)
+  const waHref = whatsappLink(order, isOffice ? (order.total ?? null) : waTotal)
 
   const printSlip = () => {
     logSinglePrint(order)
@@ -180,7 +180,7 @@ export default function OrderPage() {
               <i>✓</i>
               <div>
                 <b>Saved to database</b>
-                <span>{isAdmin ? 'Priced with this customer’s rate list' : 'With this customer’s rates (admin only)'}</span>
+                <span>{isOffice ? 'Priced with this customer’s rate list' : 'With this customer’s rates (admin only)'}</span>
               </div>
             </div>
             <div className="p-step">
@@ -220,14 +220,14 @@ export default function OrderPage() {
             <button type="button" className="p-btn p-btn--danger" onClick={removeOrder} disabled={deleting}>
               {deleting ? 'Deleting…' : 'Delete this order'}
             </button>
-            {saved && !isAdmin && <small className="p-muted">{saved}</small>}
+            {saved && !isOffice && <small className="p-muted">{saved}</small>}
           </div>
         </div>
 
-        {isAdmin && (
+        {isOffice && (
           <div className="p-card">
             <div className="p-card__head">
-              <h2>Admin</h2>
+              <h2>{isAdmin ? 'Admin' : 'Manager'}</h2>
               {saved && <small>{saving ? 'Saving…' : saved}</small>}
             </div>
             <div className="p-grid p-g2">

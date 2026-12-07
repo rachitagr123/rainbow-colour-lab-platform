@@ -10,6 +10,7 @@ import {
   rateKey,
   totalSheets,
 } from '../api'
+import { useAuth } from '../auth'
 import { money, prettyDate } from '../format'
 import { errorMessage, supabase } from '../supabase'
 import { CustomerTypeTag, CustomerTypeToggle } from '../CustomerTypeToggle'
@@ -18,6 +19,7 @@ import {
   CATEGORY_ORDER,
   ITEM_CATEGORIES,
   RATE_BILLING_LABEL,
+  staffSeesCustomerType,
   type Category,
   type Customer,
   type CustomerType,
@@ -426,6 +428,7 @@ function CustomerPanel({
   items,
   sizes,
   defaults,
+  typeOptions,
   onSaved,
   onDeleted,
 }: {
@@ -433,6 +436,7 @@ function CustomerPanel({
   items: Item[]
   sizes: ItemSize[]
   defaults: Map<string, number>
+  typeOptions: CustomerType[]
   onSaved: (c: Customer) => void
   onDeleted: () => void
 }) {
@@ -446,7 +450,7 @@ function CustomerPanel({
     name: customer?.name ?? '',
     phone: customer?.phone ?? '',
     city: customer?.city ?? '',
-    type: customer?.customer_type ?? '',
+    type: customer?.customer_type ?? (typeOptions.length === 1 ? typeOptions[0] : ''),
     twoBillPrints: customer?.two_bill_prints ?? false,
   })
   const [rates, setRates] = useState<Record<string, string>>({})
@@ -679,7 +683,7 @@ function CustomerPanel({
             <span>
               Customer type <small>· printed on the slip heading</small>
             </span>
-            <CustomerTypeToggle value={form.type} onChange={(type) => setForm({ ...form, type })} />
+            <CustomerTypeToggle value={form.type} onChange={(type) => setForm({ ...form, type })} options={typeOptions} />
           </div>
           <label className="p-opt">
             <input
@@ -783,19 +787,27 @@ function CustomerPanel({
 }
 
 export default function CustomersPage() {
+  const { isAdmin, profile } = useAuth()
+  const scope = profile?.customer_scope
+  const typeOptions: CustomerType[] = isAdmin || !scope || scope === 'both' ? ['counter', 'collection'] : [scope]
   const [customers, setCustomers] = useState<Customer[]>([])
   const [items, setItems] = useState<Item[]>([])
   const [sizes, setSizes] = useState<ItemSize[]>([])
   const [defaults, setDefaults] = useState<Map<string, number>>(new Map())
-  const [sel, setSel] = useState<Selection>({ kind: 'defaults' })
+  const [sel, setSel] = useState<Selection>(isAdmin ? { kind: 'defaults' } : { kind: 'new' })
   const [q, setQ] = useState('')
-  const [typeFilter, setTypeFilter] = useState<{ counter: boolean; collection: boolean }>({
-    counter: true,
-    collection: true,
-  })
+  const [typeFilter, setTypeFilter] = useState<{ counter: boolean; collection: boolean }>(() => ({
+    counter: typeOptions.includes('counter'),
+    collection: typeOptions.includes('collection'),
+  }))
   const [error, setError] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
   const reload = () => setVersion((v) => v + 1)
+
+  const scopedCustomers = useMemo(
+    () => customers.filter((c) => staffSeesCustomerType(c.customer_type, scope, isAdmin)),
+    [customers, scope, isAdmin],
+  )
 
   useEffect(() => {
     Promise.all([listCustomers(), listItems(true), listItemSizes(true), listDefaultRates()])
@@ -804,29 +816,41 @@ export default function CustomersPage() {
         setItems(its)
         setSizes(szs)
         setDefaults(rates)
+        const visible = cs.filter((c) => staffSeesCustomerType(c.customer_type, scope, isAdmin))
+        // Managers never land on the default price list.
+        if (!isAdmin) {
+          setSel((cur) =>
+            cur.kind === 'defaults' || (cur.kind === 'customer' && !visible.some((c) => c.id === cur.id))
+              ? visible[0]
+                ? { kind: 'customer', id: visible[0].id }
+                : { kind: 'new' }
+              : cur,
+          )
+        }
       })
       .catch((e) => setError(errorMessage(e)))
-  }, [version])
+  }, [version, isAdmin, scope])
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return customers.filter((c) => {
+    return scopedCustomers.filter((c) => {
       if (!typeFilter[c.customer_type]) return false
       if (!s) return true
       return c.name.toLowerCase().includes(s) || (c.phone ?? '').includes(s)
     })
-  }, [customers, q, typeFilter])
+  }, [scopedCustomers, q, typeFilter])
 
   const toggleType = (t: 'counter' | 'collection') => {
+    if (!typeOptions.includes(t)) return
     setTypeFilter((prev) => {
       const next = { ...prev, [t]: !prev[t] }
-      // Keep at least one type on so the list never goes blank by accident.
-      if (!next.counter && !next.collection) return prev
+      // Keep at least one allowed type on so the list never goes blank by accident.
+      if (!typeOptions.some((opt) => next[opt])) return prev
       return next
     })
   }
 
-  const selected = sel.kind === 'customer' ? customers.find((c) => c.id === sel.id) ?? null : null
+  const selected = sel.kind === 'customer' ? scopedCustomers.find((c) => c.id === sel.id) ?? null : null
 
   return (
     <>
@@ -844,38 +868,47 @@ export default function CustomersPage() {
 
       <div className="p-cols">
         <div className="p-card p-list">
-          <input className="p-input p-search" placeholder={`Search ${customers.length} customers…`} value={q} onChange={(e) => setQ(e.target.value)} />
-          <div className="p-type-filter" role="group" aria-label="Filter by customer type">
-            <button
-              type="button"
-              className={`p-type-filter__btn p-type-filter__btn--counter${typeFilter.counter ? ' is-on' : ''}`}
-              aria-pressed={typeFilter.counter}
-              onClick={() => toggleType('counter')}
-            >
-              Counter
-            </button>
-            <button
-              type="button"
-              className={`p-type-filter__btn p-type-filter__btn--collection${typeFilter.collection ? ' is-on' : ''}`}
-              aria-pressed={typeFilter.collection}
-              onClick={() => toggleType('collection')}
-            >
-              Collection
-            </button>
-          </div>
-          <button
-            type="button"
-            className={`p-list__item p-list__item--defaults${sel.kind === 'defaults' ? ' is-active' : ''}`}
-            onClick={() => setSel({ kind: 'defaults' })}
-          >
-            <div>
-              <b>Default price list</b>
-              <span>
-                {items.length} items · {sizes.length} sizes
-              </span>
+          <input
+            className="p-input p-search"
+            placeholder={`Search ${scopedCustomers.length} customers…`}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          {typeOptions.length > 1 && (
+            <div className="p-type-filter" role="group" aria-label="Filter by customer type">
+              <button
+                type="button"
+                className={`p-type-filter__btn p-type-filter__btn--counter${typeFilter.counter ? ' is-on' : ''}`}
+                aria-pressed={typeFilter.counter}
+                onClick={() => toggleType('counter')}
+              >
+                Counter
+              </button>
+              <button
+                type="button"
+                className={`p-type-filter__btn p-type-filter__btn--collection${typeFilter.collection ? ' is-on' : ''}`}
+                aria-pressed={typeFilter.collection}
+                onClick={() => toggleType('collection')}
+              >
+                Collection
+              </button>
             </div>
-            <em>₹</em>
-          </button>
+          )}
+          {isAdmin && (
+            <button
+              type="button"
+              className={`p-list__item p-list__item--defaults${sel.kind === 'defaults' ? ' is-active' : ''}`}
+              onClick={() => setSel({ kind: 'defaults' })}
+            >
+              <div>
+                <b>Default price list</b>
+                <span>
+                  {items.length} items · {sizes.length} sizes
+                </span>
+              </div>
+              <em>₹</em>
+            </button>
+          )}
           {shown.map((c) => (
             <button
               type="button"
@@ -896,7 +929,7 @@ export default function CustomersPage() {
           {shown.length === 0 && <div className="p-empty">No customers found.</div>}
         </div>
 
-        {sel.kind === 'defaults' ? (
+        {sel.kind === 'defaults' && isAdmin ? (
           <DefaultsPanel key={`${items.length}:${sizes.length}`} items={items} sizes={sizes} rates={defaults} onSaved={reload} />
         ) : (
           <CustomerPanel
@@ -905,12 +938,14 @@ export default function CustomersPage() {
             items={items}
             sizes={sizes}
             defaults={defaults}
+            typeOptions={typeOptions}
             onSaved={(c) => {
               setCustomers((cs) => [...cs.filter((x) => x.id !== c.id), c].sort((a, b) => a.name.localeCompare(b.name)))
               setSel({ kind: 'customer', id: c.id })
             }}
             onDeleted={() => {
-              setSel({ kind: 'defaults' })
+              const rest = scopedCustomers.filter((c) => c.id !== selected?.id)
+              setSel(isAdmin ? { kind: 'defaults' } : rest[0] ? { kind: 'customer', id: rest[0].id } : { kind: 'new' })
               reload()
             }}
           />

@@ -72,8 +72,8 @@ export default function OrdersPage() {
 
   const orders = useMemo(() => {
     if (!loaded) return null
-    return loaded.filter((o) => staffSeesCustomerType(o.customer_type, scope, isOffice))
-  }, [loaded, scope, isOffice])
+    return loaded.filter((o) => staffSeesCustomerType(o.customer_type, scope, isAdmin))
+  }, [loaded, scope, isAdmin])
 
   const setDate = (d: string) => setParams(d === todayIST() ? {} : { date: d })
 
