@@ -6,7 +6,7 @@ import type { Role } from './types'
 const auth = vi.hoisted(() => ({
   loading: false,
   session: {},
-  profile: { id: 'u1', username: 'tester', role: 'staff' as Role, approved: true, full_name: null },
+  profile: { id: 'u1', username: 'tester', role: 'staff' as Role, approved: true, full_name: null, customer_scope: 'counter' as string },
   isAdmin: false,
   isOffice: false,
   signOut: async () => {},
@@ -16,8 +16,9 @@ vi.mock('./auth', () => ({ useAuth: () => auth }))
 
 const { default: PortalLayout, RequireAuth } = await import('./PortalLayout')
 
-const as = (role: Role) => {
+const as = (role: Role, scope = 'counter') => {
   auth.profile.role = role
+  auth.profile.customer_scope = scope
   auth.isAdmin = role === 'admin'
   auth.isOffice = role === 'admin' || role === 'manager'
 }
@@ -50,13 +51,27 @@ describe('who sees which pages', () => {
   it('admin sees every page in the sidebar', () => {
     as('admin')
     renderAt('/admin/orders')
-    expect(sideLinks()).toEqual(['Orders by date', 'New album order', 'Customers & rates', 'Users & passwords', 'Monthly summary', 'Activity log'])
+    expect(sideLinks()).toEqual([
+      'Orders by date',
+      'New album order',
+      'Customers & rates',
+      'Attendance',
+      'Users & passwords',
+      'Monthly summary',
+      'Activity log',
+    ])
   })
 
   it('manager has no Users or Monthly summary link', () => {
     as('manager')
     renderAt('/admin/orders')
     expect(sideLinks()).toEqual(['Orders by date', 'New album order', 'Customers & rates'])
+  })
+
+  it('only a manager with both Counter and Collection gets Attendance', () => {
+    as('manager', 'both')
+    renderAt('/admin/orders')
+    expect(sideLinks()).toEqual(['Orders by date', 'New album order', 'Customers & rates', 'Attendance'])
   })
 
   it('staff get no sidebar at all', () => {

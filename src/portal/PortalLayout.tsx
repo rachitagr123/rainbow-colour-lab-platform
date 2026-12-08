@@ -1,5 +1,6 @@
 import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { homeHeroLogo } from '../data/siteData'
+import { useCanAttendance } from './attendance/access'
 import { useAuth } from './auth'
 import { CustomerScopeTag } from './CustomerTypeToggle'
 import { CUSTOMER_SCOPE_LABEL } from './types'
@@ -77,6 +78,7 @@ function roleLabel(role: string | undefined) {
 
 export default function PortalLayout() {
   const { profile, isAdmin, isOffice, signOut } = useAuth()
+  const canAttendance = useCanAttendance()
   const navigate = useNavigate()
 
   const logout = async () => {
@@ -140,6 +142,11 @@ export default function PortalLayout() {
             <NavLink to="/admin/customers">
               <i>👥</i>Customers &amp; rates
             </NavLink>
+            {canAttendance && (
+              <NavLink to="/admin/attendance">
+                <i>🗓</i>Attendance
+              </NavLink>
+            )}
             {isAdmin && (
               <NavLink to="/admin/users">
                 <i>🔑</i>Users &amp; passwords
