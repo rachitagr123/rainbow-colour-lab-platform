@@ -23,6 +23,10 @@ const GROUPS = {
   },
   rate: { label: 'Rate changes', match: (a: string) => a.startsWith('rate.') },
   customer: { label: 'Customers', match: (a: string) => a.startsWith('customer.') },
+  attendance: {
+    label: 'Attendance',
+    match: (a: string) => a.startsWith('attendance.') || a.startsWith('employee.'),
+  },
   catalogue: { label: 'Items & sizes', match: (a: string) => a.startsWith('item.') || a.startsWith('size.') },
   user: { label: 'User accounts', match: (a: string) => a.startsWith('user.') },
 } as const
@@ -44,6 +48,12 @@ const ACTION_LABEL: Record<string, string> = {
   'customer.create': 'New customer',
   'customer.update': 'Customer changed',
   'customer.delete': 'Customer deleted',
+  'employee.create': 'New employee',
+  'employee.update': 'Employee changed',
+  'employee.delete': 'Employee deleted',
+  'employee.salary': 'Employee salary',
+  'attendance.day': 'Attendance mark',
+  'attendance.extras': 'Clock / OT / advance',
   'item.create': 'New item',
   'item.update': 'Item changed',
   'item.delete': 'Item deleted',
@@ -62,6 +72,7 @@ const ACTION_PILL = (action: string) => {
   if (action.startsWith('rate.')) return 'p-pill--amber'
   if (action === 'order.create') return 'p-pill--green'
   if (action === 'order.print' || action === 'order.print_day' || action === 'order.whatsapp') return 'p-pill--grey'
+  if (action.startsWith('attendance.') || action.startsWith('employee.')) return 'p-pill--amber'
   return 'p-pill--violet'
 }
 

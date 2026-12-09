@@ -8,6 +8,15 @@ export interface Employee {
   phone: string | null
   notes: string | null
   active: boolean
+  /** HH:MM scheduled start, or null if not set. */
+  work_start: string | null
+  /** HH:MM scheduled end — OT is time after this. */
+  work_end: string | null
+}
+
+export interface DayClock {
+  clockIn: string | null
+  clockOut: string | null
 }
 
 export interface MonthData {
@@ -15,6 +24,7 @@ export interface MonthData {
   status: Map<string, DayStatus>
   ot: Map<string, number>
   advance: Map<string, number>
+  clock: Map<string, DayClock>
 }
 
 /** Salary rules: a month is always 26 paid days and a day is 8 hours. */
@@ -22,6 +32,44 @@ export const PAID_DAYS = 26
 export const DAY_HOURS = 8
 
 export const dayKey = (employeeId: number, day: string) => `${employeeId}::${day}`
+
+/** Normalise Postgres `time` / `HH:MM:SS` to `HH:MM`. */
+export function asTime(v: string | null | undefined): string | null {
+  if (!v) return null
+  const m = String(v).match(/^(\d{1,2}):(\d{2})/)
+  if (!m) return null
+  return `${m[1].padStart(2, '0')}:${m[2]}`
+}
+
+export function toMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number)
+  return h * 60 + m
+}
+
+/**
+ * OT hours from clock out past the employee’s scheduled end.
+ * Blank in/out → normal day (0). Needs work_end to measure overtime.
+ * Precision is to the minute (e.g. 15 min = 0.25 h).
+ */
+export function otHoursFrom(workEnd: string | null, clockIn: string | null, clockOut: string | null): number {
+  const end = asTime(workEnd)
+  const inn = asTime(clockIn)
+  const out = asTime(clockOut)
+  if (!end || !inn || !out) return 0
+  const extra = toMinutes(out) - toMinutes(end)
+  return extra > 0 ? extra / 60 : 0
+}
+
+/** e.g. 1.25 → "1h 15m", 2 → "2h", 0.5 → "30m". */
+export function formatOt(hours: number): string {
+  if (!hours) return '0'
+  const total = Math.round(hours * 60)
+  const h = Math.floor(total / 60)
+  const m = total % 60
+  if (h && m) return `${h}h ${m}m`
+  if (h) return `${h}h`
+  return `${m}m`
+}
 
 export function monthDays(ym: string) {
   const [y, m] = ym.split('-').map(Number)
@@ -42,13 +90,35 @@ export function shiftMonth(ym: string, delta: number) {
 }
 
 export async function listEmployees() {
-  const { data, error } = await supabase.from('employees').select('id, name, phone, notes, active').order('name')
+  const { data, error } = await supabase
+    .from('employees')
+    .select('id, name, phone, notes, active, work_start, work_end')
+    .order('name')
   if (error) throw error
-  return (data ?? []) as Employee[]
+  return ((data ?? []) as Employee[]).map((e) => ({
+    ...e,
+    work_start: asTime(e.work_start),
+    work_end: asTime(e.work_end),
+  }))
 }
 
-export async function saveEmployee(e: { id?: number; name: string; phone: string; notes: string; active: boolean }) {
-  const payload = { name: e.name.trim(), phone: e.phone.trim() || null, notes: e.notes.trim() || null, active: e.active }
+export async function saveEmployee(e: {
+  id?: number
+  name: string
+  phone: string
+  notes: string
+  active: boolean
+  work_start: string
+  work_end: string
+}) {
+  const payload = {
+    name: e.name.trim(),
+    phone: e.phone.trim() || null,
+    notes: e.notes.trim() || null,
+    active: e.active,
+    work_start: asTime(e.work_start) || null,
+    work_end: asTime(e.work_end) || null,
+  }
   const { data, error } = e.id
     ? await supabase.from('employees').update(payload).eq('id', e.id).select('id').single()
     : await supabase.from('employees').insert(payload).select('id').single()
@@ -61,24 +131,42 @@ export async function deleteEmployee(id: number) {
   if (error) throw error
 }
 
-/** Admin only — RLS returns nothing for managers. */
-export async function listSalaries() {
-  const { data, error } = await supabase.from('employee_salaries').select('employee_id, monthly_salary')
-  if (error) throw error
-  return new Map((data ?? []).map((r) => [r.employee_id as number, Number(r.monthly_salary)]))
+export interface EmployeePay {
+  salary: number
+  /** Fixed monthly bonus — not used for OT / day-rate. */
+  incentive: number
 }
 
-export async function saveSalary(employeeId: number, salary: number) {
-  const { error } = await supabase
-    .from('employee_salaries')
-    .upsert({ employee_id: employeeId, monthly_salary: salary, updated_at: new Date().toISOString() })
+/** Admin only — RLS returns nothing for managers. */
+export async function listSalaries() {
+  const { data, error } = await supabase.from('employee_salaries').select('employee_id, monthly_salary, monthly_incentive')
+  if (error) throw error
+  return new Map(
+    (data ?? []).map((r) => [
+      r.employee_id as number,
+      { salary: Number(r.monthly_salary), incentive: Number(r.monthly_incentive ?? 0) } satisfies EmployeePay,
+    ]),
+  )
+}
+
+export async function saveSalary(employeeId: number, salary: number, incentive: number) {
+  const { error } = await supabase.from('employee_salaries').upsert({
+    employee_id: employeeId,
+    monthly_salary: salary,
+    monthly_incentive: incentive,
+    updated_at: new Date().toISOString(),
+  })
   if (error) throw error
 }
 
 export async function loadMonth(from: string, to: string): Promise<MonthData> {
   const [days, extras] = await Promise.all([
     supabase.from('attendance_days').select('employee_id, day, status').gte('day', from).lte('day', to),
-    supabase.from('attendance_extras').select('employee_id, day, ot_hours, advance_rs').gte('day', from).lte('day', to),
+    supabase
+      .from('attendance_extras')
+      .select('employee_id, day, ot_hours, advance_rs, clock_in, clock_out')
+      .gte('day', from)
+      .lte('day', to),
   ])
   if (days.error) throw days.error
   if (extras.error) throw extras.error
@@ -86,12 +174,16 @@ export async function loadMonth(from: string, to: string): Promise<MonthData> {
   for (const r of days.data ?? []) status.set(dayKey(r.employee_id as number, r.day as string), r.status as DayStatus)
   const ot = new Map<string, number>()
   const advance = new Map<string, number>()
+  const clock = new Map<string, DayClock>()
   for (const r of extras.data ?? []) {
     const key = dayKey(r.employee_id as number, r.day as string)
+    const clockIn = asTime(r.clock_in as string | null)
+    const clockOut = asTime(r.clock_out as string | null)
+    if (clockIn || clockOut) clock.set(key, { clockIn, clockOut })
     if (Number(r.ot_hours)) ot.set(key, Number(r.ot_hours))
     if (Number(r.advance_rs)) advance.set(key, Number(r.advance_rs))
   }
-  return { status, ot, advance }
+  return { status, ot, advance, clock }
 }
 
 export async function setDayStatus(employeeId: number, day: string, status: DayStatus) {
@@ -105,17 +197,27 @@ export async function setDayStatus(employeeId: number, day: string, status: DayS
   if (error) throw error
 }
 
-export async function setDayExtras(employeeId: number, day: string, otHours: number, advanceRs: number) {
-  const { error } =
-    otHours === 0 && advanceRs === 0
-      ? await supabase.from('attendance_extras').delete().eq('employee_id', employeeId).eq('day', day)
-      : await supabase.from('attendance_extras').upsert({
-          employee_id: employeeId,
-          day,
-          ot_hours: otHours,
-          advance_rs: advanceRs,
-          updated_at: new Date().toISOString(),
-        })
+export async function setDayExtras(
+  employeeId: number,
+  day: string,
+  opts: { workEnd: string | null; clockIn: string | null; clockOut: string | null; advanceRs: number },
+) {
+  const clockIn = asTime(opts.clockIn)
+  const clockOut = asTime(opts.clockOut)
+  const otHours = otHoursFrom(opts.workEnd, clockIn, clockOut)
+  const advanceRs = opts.advanceRs
+  const empty = !clockIn && !clockOut && advanceRs === 0
+  const { error } = empty
+    ? await supabase.from('attendance_extras').delete().eq('employee_id', employeeId).eq('day', day)
+    : await supabase.from('attendance_extras').upsert({
+        employee_id: employeeId,
+        day,
+        clock_in: clockIn,
+        clock_out: clockOut,
+        ot_hours: otHours,
+        advance_rs: advanceRs,
+        updated_at: new Date().toISOString(),
+      })
   if (error) throw error
 }
 
@@ -161,10 +263,18 @@ export function summarize(employeeId: number, ym: string, data: MonthData): Empl
   }
 }
 
-export function salaryFor(salary: number, m: EmployeeMonth) {
+/** Day/OT rates use salary only. Incentive is added flat to payable. */
+export function salaryFor(salary: number, m: EmployeeMonth, incentive = 0) {
   const dayRate = salary / PAID_DAYS
   const hourRate = dayRate / DAY_HOURS
   const otPay = m.otHours * hourRate
   const deduction = m.daysOff * dayRate
-  return { dayRate, hourRate, otPay, deduction, payable: salary + otPay - deduction - m.advance }
+  return {
+    dayRate,
+    hourRate,
+    otPay,
+    deduction,
+    incentive,
+    payable: salary + incentive + otPay - deduction - m.advance,
+  }
 }

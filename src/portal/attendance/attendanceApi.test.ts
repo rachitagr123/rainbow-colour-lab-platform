@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../supabase', () => ({ supabase: {} }))
 
-const { dayKey, monthDays, salaryFor, summarize } = await import('./attendanceApi')
+const { dayKey, formatOt, monthDays, otHoursFrom, salaryFor, summarize } = await import('./attendanceApi')
 type MonthData = import('./attendanceApi').MonthData
 
-const empty = (): MonthData => ({ status: new Map(), ot: new Map(), advance: new Map() })
+const empty = (): MonthData => ({ status: new Map(), ot: new Map(), advance: new Map(), clock: new Map() })
 
 describe('attendance month', () => {
   it('counts every calendar day and flags Sundays (Dec 2026 has 4 Sundays)', () => {
@@ -27,6 +27,27 @@ describe('attendance month', () => {
   })
 })
 
+describe('OT from clock times', () => {
+  it('is zero when in/out are blank (normal hours)', () => {
+    expect(otHoursFrom('19:00', null, null)).toBe(0)
+    expect(otHoursFrom('19:00', '10:00', null)).toBe(0)
+  })
+
+  it('counts only minutes after work end, down to 1 minute', () => {
+    expect(otHoursFrom('19:00', '10:00', '19:00')).toBe(0)
+    expect(otHoursFrom('19:00', '10:00', '19:01')).toBeCloseTo(1 / 60, 6)
+    expect(otHoursFrom('19:00', '10:00', '20:15')).toBeCloseTo(1.25, 6)
+    expect(otHoursFrom('19:00', '10:00', '21:00')).toBe(2)
+  })
+
+  it('formats OT for display', () => {
+    expect(formatOt(0)).toBe('0')
+    expect(formatOt(2)).toBe('2h')
+    expect(formatOt(0.5)).toBe('30m')
+    expect(formatOt(1.25)).toBe('1h 15m')
+  })
+})
+
 describe('salary', () => {
   it('pays salary + OT − days off − advance, with 26 days and 8-hour days', () => {
     const data = empty()
@@ -35,12 +56,13 @@ describe('salary', () => {
     data.ot.set(dayKey(1, '2026-12-03'), 2.5)
     data.ot.set(dayKey(1, '2026-12-04'), 1.5)
     data.advance.set(dayKey(1, '2026-12-05'), 1000)
-    const pay = salaryFor(13000, summarize(1, '2026-12', data))
-    // per day 500, per hour 62.5 → OT 4h = 250, days off 1.5 = 750
+    const pay = salaryFor(13000, summarize(1, '2026-12', data), 2000)
+    // per day 500, per hour 62.5 → OT 4h = 250, days off 1.5 = 750; incentive 2000 flat
     expect(pay.dayRate).toBe(500)
     expect(pay.hourRate).toBe(62.5)
     expect(pay.otPay).toBe(250)
     expect(pay.deduction).toBe(750)
-    expect(pay.payable).toBe(13000 + 250 - 750 - 1000)
+    expect(pay.incentive).toBe(2000)
+    expect(pay.payable).toBe(13000 + 2000 + 250 - 750 - 1000)
   })
 })
