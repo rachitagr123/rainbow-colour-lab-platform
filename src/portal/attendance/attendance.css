@@ -115,8 +115,6 @@
 .portal .a-report .p-table td {
   padding: 0.45rem 0.35rem;
   font-size: 0.78rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .portal .a-report .p-table th.r,
 .portal .a-report .p-table td.r {
@@ -130,53 +128,141 @@
   font-size: 0.72rem;
   line-height: 1.25;
 }
-.portal .a-report--salary .p-table th:nth-child(1),
-.portal .a-report--salary .p-table td:nth-child(1) {
-  width: 13%;
-}
-.portal .a-report--salary .p-table th:nth-child(2),
-.portal .a-report--salary .p-table td:nth-child(2) {
-  width: 18%;
-}
-.portal .a-report--salary .p-table th:nth-child(n + 3),
-.portal .a-report--salary .p-table td:nth-child(n + 3) {
-  width: 7.7%;
+/* Employee, Absent on, Abs, ½, Days, OT, Adv */
+.portal .a-report:not(.a-report--salary) .p-table thead th:nth-child(1) { width: 24%; }
+.portal .a-report:not(.a-report--salary) .p-table thead th:nth-child(2) { width: 30%; }
+.portal .a-report:not(.a-report--salary) .p-table thead th:nth-child(3) { width: 8%; }
+.portal .a-report:not(.a-report--salary) .p-table thead th:nth-child(4) { width: 7%; }
+.portal .a-report:not(.a-report--salary) .p-table thead th:nth-child(5) { width: 9%; }
+.portal .a-report:not(.a-report--salary) .p-table thead th:nth-child(6) { width: 9%; }
+.portal .a-report:not(.a-report--salary) .p-table thead th:nth-child(7) { width: 13%; }
+/* Employee, Absent on, Abs, ½, OT, Adv, Sal, Inc, OT ₹, Pay — set on the header row so the totals colspan doesn't skew it. */
+.portal .a-report--salary .p-table thead th:nth-child(1) { width: 15%; }
+.portal .a-report--salary .p-table thead th:nth-child(2) { width: 13%; }
+.portal .a-report--salary .p-table thead th:nth-child(3) { width: 5%; }
+.portal .a-report--salary .p-table thead th:nth-child(4) { width: 4%; }
+.portal .a-report--salary .p-table thead th:nth-child(5) { width: 5%; }
+.portal .a-report--salary .p-table thead th:nth-child(6) { width: 8%; }
+.portal .a-report--salary .p-table thead th:nth-child(7) { width: 13%; }
+.portal .a-report--salary .p-table thead th:nth-child(8) { width: 12%; }
+.portal .a-report--salary .p-table thead th:nth-child(9) { width: 8%; }
+.portal .a-report--salary .p-table thead th:nth-child(10) { width: 17%; }
+.portal .a-sheet__head,
+.portal .a-sheet__title,
+.portal .a-sheet__meta,
+.portal .a-sheet__sign {
+  display: none;
 }
 
 @media print {
   @page a-salary-report {
     size: A4 landscape;
-    margin: 8mm;
+    margin: 0;
   }
 
-  .portal .a-report {
-    padding: 4mm !important;
+  .portal .p-print-area.a-report {
+    padding: 12mm 14mm 10mm !important;
+    box-sizing: border-box;
+    color: #111827;
   }
   .portal .a-report--salary {
     page: a-salary-report;
   }
-  .portal .a-report h2 {
-    margin: 0 0 0.4rem;
+  .portal .a-report--salary.p-print-area {
+    padding: 10mm 12mm !important;
+  }
+
+  .portal .a-report .a-sheet__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    border-bottom: 2px solid #111827;
+    padding-bottom: 3mm;
+  }
+  .portal .a-sheet__head img {
+    height: 15mm;
+    width: auto;
+  }
+  .portal .a-sheet__addr {
+    font-size: 8pt;
+    color: #4b5563;
+    text-align: right;
+    line-height: 1.5;
+    max-width: 60%;
+  }
+  .portal .a-report .a-sheet__title {
+    display: block;
+    text-align: center;
+    font-weight: 800;
     font-size: 12pt;
+    letter-spacing: 0.06em;
+    text-decoration: underline;
+    margin: 4mm 0 3mm;
+  }
+  .portal .a-report .a-sheet__meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 9pt;
+    margin-bottom: 3mm;
+  }
+
+  .portal .a-report .p-table-wrap {
+    overflow: visible;
   }
   .portal .a-report .p-table th,
   .portal .a-report .p-table td {
-    font-size: 8pt;
-    padding: 0.12rem 0.18rem;
+    border: 1px solid #d1d5db;
+    font-size: 8.5pt;
+    line-height: 1.25;
+    padding: 0.9mm 2mm;
+    color: #111827;
     letter-spacing: 0;
+  }  .portal .a-report .p-table th {
+    background: #f3f4f6;
+    font-size: 7.5pt;
+    font-weight: 800;
   }
-  .portal .a-report .p-table th {
-    font-size: 7pt;
+  .portal .a-report .p-table tbody tr:nth-child(even) td {
+    background: #fafafa;
+  }
+  .portal .a-report .p-table tfoot td {
+    background: #111827;
+    color: #fff;
+    border-color: #111827;
   }
   .portal .a-report td.a-dates {
-    font-size: 7pt;
+    font-size: 8pt;
+    color: #4b5563;
     max-width: none;
+  }
+  .portal .a-report--salary .p-table th,
+  .portal .a-report--salary .p-table td {
+    font-size: 8pt;
+    padding: 0.9mm 1.5mm;
+  }
+  .portal .a-report .p-table tr {
+    break-inside: avoid;
   }
   .portal .a-report .p-hints {
     font-size: 7.5pt;
-    margin: 0.4rem 0 0;
+    color: #6b7280;
+    margin: 2.5mm 0 0;
   }
-  .portal .a-report--salary .p-table-wrap {
-    overflow: visible;
+  .portal .a-report .p-table thead {
+    display: table-header-group;
+  }
+  .portal .a-report .a-sheet__sign {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 12mm;
+    font-size: 9pt;
+    break-inside: avoid;
+  }
+  .portal .a-sheet__sign span {
+    min-width: 50mm;
+    border-top: 1px solid #111827;
+    padding-top: 1.5mm;
+    text-align: center;
   }
 }

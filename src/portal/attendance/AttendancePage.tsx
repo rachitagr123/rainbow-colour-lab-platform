@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { business, homeHeroLogo } from '../../data/siteData'
 import { useAuth } from '../auth'
-import { money, prettyDate, shiftDate, todayIST } from '../format'
+import { money, prettyDate, shiftDate, slipDate, todayIST } from '../format'
 import { errorMessage } from '../supabase'
 import {
   DAY_HOURS,
@@ -577,7 +578,26 @@ function ReportTab({ employees, data, salaries, ym, isAdmin }: {
       </div>
 
       <div className={`p-card p-print-area p-monthly-print a-report${salaryView ? ' a-report--salary' : ''}`}>
-        <h2>
+        <header className="a-sheet__head">
+          <img src={homeHeroLogo} alt="Rainbow Colour Lab" />
+          <div className="a-sheet__addr">
+            {business.address}
+            <br />
+            {business.inquiryEmail}
+          </div>
+        </header>
+        <div className="a-sheet__title">
+          {salaryView ? 'SALARY REPORT' : 'ATTENDANCE SUMMARY'} · {monthLabel(ym).toUpperCase()}
+        </div>
+        <div className="a-sheet__meta">
+          <span>
+            Employees: <b>{rows.length}</b> · Days in month: <b>{totalDays}</b>
+          </span>
+          <span>
+            Printed on: <b>{slipDate(todayIST())}</b>
+          </span>
+        </div>
+        <h2 className="no-print">
           {salaryView ? 'Salary report' : 'Attendance summary'} · {monthLabel(ym)}
         </h2>
         {rows.length === 0 ? (
@@ -658,6 +678,10 @@ function ReportTab({ employees, data, salaries, ym, isAdmin }: {
           </div>
         )}
         <p className="p-hints">Total days includes Sundays. Sundays are holidays and are never marked absent. ½ = half day.</p>
+        <footer className="a-sheet__sign">
+          <span>Prepared by</span>
+          <span>Authorised signatory</span>
+        </footer>
       </div>
     </>
   )
