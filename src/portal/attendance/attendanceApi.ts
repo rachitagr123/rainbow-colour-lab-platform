@@ -47,10 +47,13 @@ export function toMinutes(hhmm: string): number {
 }
 
 /**
- * OT hours after scheduled end, minus any late arrival.
- * Example: shift 11:00–20:00, in 11:40, out 20:40 → late 40m, after-end 40m → OT 0.
- * Blank in/out → normal day (0). Needs work_end; work_start is used to measure lateness.
- * Precision is to the minute (e.g. 15 min = 0.25 h).
+ * Net OT hours: minutes after scheduled end minus late arrival.
+ * Can be negative when late exceeds time stayed after end (or they leave early).
+ * Examples (shift 11:00–20:00):
+ *   in 11:40, out 20:40 → 0
+ *   in 11:40, out 20:30 → −10m
+ *   in 11:00, out 20:40 → +40m
+ * Blank in/out → 0. Needs work_end; work_start measures lateness.
  */
 export function otHoursFrom(
   workEnd: string | null,
@@ -62,22 +65,22 @@ export function otHoursFrom(
   const inn = asTime(clockIn)
   const out = asTime(clockOut)
   if (!end || !inn || !out) return 0
-  const afterEnd = Math.max(0, toMinutes(out) - toMinutes(end))
+  const afterEnd = toMinutes(out) - toMinutes(end)
   const start = asTime(workStart)
   const late = start ? Math.max(0, toMinutes(inn) - toMinutes(start)) : 0
-  const extra = afterEnd - late
-  return extra > 0 ? extra / 60 : 0
+  return (afterEnd - late) / 60
 }
 
-/** e.g. 1.25 → "1h 15m", 2 → "2h", 0.5 → "30m". */
+/** e.g. 1.25 → "1h 15m", −1/6 → "−10m", 0.5 → "30m". */
 export function formatOt(hours: number): string {
   if (!hours) return '0'
-  const total = Math.round(hours * 60)
+  const sign = hours < 0 ? '−' : ''
+  const total = Math.round(Math.abs(hours) * 60)
   const h = Math.floor(total / 60)
   const m = total % 60
-  if (h && m) return `${h}h ${m}m`
-  if (h) return `${h}h`
-  return `${m}m`
+  if (h && m) return `${sign}${h}h ${m}m`
+  if (h) return `${sign}${h}h`
+  return `${sign}${m}m`
 }
 
 export function monthDays(ym: string) {

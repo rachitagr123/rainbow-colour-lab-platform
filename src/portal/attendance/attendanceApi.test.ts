@@ -40,9 +40,11 @@ describe('OT from clock times', () => {
     expect(otHoursFrom('19:00', '10:00', '21:00', '10:00')).toBe(2)
   })
 
-  it('subtracts late arrival from time stayed after end', () => {
+  it('subtracts late arrival from time stayed after end (can go negative)', () => {
     // Amit: 11:00–20:00, in 11:40, out 20:40 → late 40m cancels after-end 40m
     expect(otHoursFrom('20:00', '11:40', '20:40', '11:00')).toBe(0)
+    // Late 40m, out 20:30 → −10m
+    expect(otHoursFrom('20:00', '11:40', '20:30', '11:00')).toBeCloseTo(-10 / 60, 6)
     // Late 40m, stayed 60m past end → OT 20m
     expect(otHoursFrom('20:00', '11:40', '21:00', '11:00')).toBeCloseTo(20 / 60, 6)
     // On time in, 40m past end → full OT
@@ -56,6 +58,8 @@ describe('OT from clock times', () => {
     expect(formatOt(2)).toBe('2h')
     expect(formatOt(0.5)).toBe('30m')
     expect(formatOt(1.25)).toBe('1h 15m')
+    expect(formatOt(-10 / 60)).toBe('−10m')
+    expect(formatOt(-1.25)).toBe('−1h 15m')
   })
 })
 
@@ -75,5 +79,15 @@ describe('salary', () => {
     expect(pay.deduction).toBe(750)
     expect(pay.incentive).toBe(2000)
     expect(pay.payable).toBe(13000 + 2000 + 250 - 750 - 1000)
+  })
+
+  it('subtracts pay when OT hours are negative', () => {
+    const data = empty()
+    data.ot.set(dayKey(1, '2026-12-07'), -10 / 60)
+    const pay = salaryFor(13000, summarize(1, '2026-12', data), 0)
+    // hour rate 62.5 → −10m = −62.5/6
+    expect(pay.otPay).toBeCloseTo((-10 / 60) * 62.5, 6)
+    expect(pay.payable).toBeCloseTo(13000 + pay.otPay, 6)
+    expect(pay.payable).toBeLessThan(13000)
   })
 })

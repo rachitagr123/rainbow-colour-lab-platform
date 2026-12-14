@@ -232,8 +232,8 @@ function DayTab({ employees, data, date, setDate, onChanged }: {
         </div>
       )}
       <p className="p-hints">
-        Everyone is present unless marked. Leave In/Out blank for a normal day. OT is time after end minus any late arrival,
-        down to the minute. Changes save automatically.
+        Everyone is present unless marked. Leave In/Out blank for a normal day. OT is time after end minus late arrival
+        (can be negative, e.g. −10m). Changes save automatically.
       </p>
     </div>
   )
@@ -480,7 +480,7 @@ function EmployeesTab({ employees, salaries, isAdmin, onChanged }: {
               </label>
             </div>
             <p className="p-hints">
-              OT = time after work end − late arrival. Leave both blank if hours are not fixed yet.
+              OT = time after work end − late arrival (negative if short). Leave both blank if hours are not fixed yet.
             </p>
             {isAdmin && (
               <>
@@ -537,7 +537,7 @@ function ReportTab({ employees, data, salaries, ym, isAdmin }: {
   const salaryView = isAdmin && withSalary
   const rows = employees
     .map((e) => ({ e, s: summarize(e.id, ym, data) }))
-    .filter(({ e, s }) => e.active || s.daysOff > 0 || s.otHours > 0 || s.advance > 0)
+    .filter(({ e, s }) => e.active || s.daysOff > 0 || s.otHours !== 0 || s.advance > 0)
   const totalDays = monthDays(ym).length
 
   const totals = rows.reduce(
@@ -574,8 +574,9 @@ function ReportTab({ employees, data, salaries, ym, isAdmin }: {
         </div>
         {salaryView && (
           <p className="p-hints">
-            Per day = salary ÷ {PAID_DAYS}. Per hour = per day ÷ {DAY_HOURS}. Payable = salary + incentive + OT − (absent days + ½ × half
-            days) × per day − advance. Incentive is not used for OT.
+            Per day = salary ÷ {PAID_DAYS}. Per hour = per day ÷ {DAY_HOURS}. Payable = salary + incentive + OT ₹ − (absent
+            days + ½ × half days) × per day − advance. Negative OT (shortfall) reduces OT ₹ and payable. Incentive is not used
+            for OT.
           </p>
         )}
       </div>
