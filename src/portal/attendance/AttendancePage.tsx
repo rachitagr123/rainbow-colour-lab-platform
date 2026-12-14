@@ -23,6 +23,8 @@ import {
   setDayStatus,
   shiftMonth,
   summarize,
+  syncOtHours,
+  withOtFromClocks,
   type DayStatus,
   type Employee,
   type EmployeePay,
@@ -283,7 +285,7 @@ function MonthTab({ employees, data, ym, onChanged }: { employees: Employee[]; d
             </thead>
             <tbody>
               {active.map((e) => {
-                const s = summarize(e.id, ym, data)
+                const s = summarize(e.id, ym, data, e)
                 return (
                   <tr key={e.id}>
                     <td className="a-name">{e.name}</td>
@@ -536,7 +538,7 @@ function ReportTab({ employees, data, salaries, ym, isAdmin }: {
   const [withSalary, setWithSalary] = useState(isAdmin)
   const salaryView = isAdmin && withSalary
   const rows = employees
-    .map((e) => ({ e, s: summarize(e.id, ym, data) }))
+    .map((e) => ({ e, s: summarize(e.id, ym, data, e) }))
     .filter(({ e, s }) => e.active || s.daysOff > 0 || s.otHours !== 0 || s.advance > 0)
   const totalDays = monthDays(ym).length
 
@@ -616,7 +618,7 @@ function ReportTab({ employees, data, salaries, ym, isAdmin }: {
                   <th className="r">Abs</th>
                   <th className="r">½</th>
                   {!salaryView && <th className="r">Days</th>}
-                  <th className="r">OT</th>
+                  <th className="r">OT (mo)</th>
                   <th className="r">Adv</th>
                   {salaryView && (
                     <>
@@ -718,12 +720,20 @@ export default function AttendancePage() {
       isAdmin ? listSalaries() : Promise.resolve(new Map<number, EmployeePay>()),
       loadMonth(bounds.from, bounds.to),
     ])
-      .then(([emps, sal, month]) => {
+      .then(async ([emps, sal, month]) => {
         if (!alive) return
+        const fixed = withOtFromClocks(month, emps)
         setEmployees(emps)
         setSalaries(sal)
-        setData(month)
+        setData(fixed)
         setError(null)
+        // Persist corrected daily OT so month totals / print stay accurate in the DB.
+        try {
+          const n = await syncOtHours(emps, month)
+          if (n > 0 && alive) setVersion((v) => v + 1)
+        } catch {
+          /* keep UI correct even if sync fails (e.g. negative OT before 030 SQL) */
+        }
       })
       .catch((e) => alive && setError(errorMessage(e)))
     return () => {

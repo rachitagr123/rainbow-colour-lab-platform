@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../supabase', () => ({ supabase: {} }))
 
-const { dayKey, formatOt, monthDays, otHoursFrom, salaryFor, summarize } = await import('./attendanceApi')
+const { dayKey, formatOt, monthDays, otHoursFrom, roundOtHours, salaryFor, summarize, withOtFromClocks } =
+  await import('./attendanceApi')
 type MonthData = import('./attendanceApi').MonthData
+type Employee = import('./attendanceApi').Employee
 
 const empty = (): MonthData => ({ status: new Map(), ot: new Map(), advance: new Map(), clock: new Map() })
 
@@ -89,5 +91,43 @@ describe('salary', () => {
     expect(pay.otPay).toBeCloseTo((-10 / 60) * 62.5, 6)
     expect(pay.payable).toBeCloseTo(13000 + pay.otPay, 6)
     expect(pay.payable).toBeLessThan(13000)
+  })
+})
+
+describe('OT from clocks overrides stale stored OT', () => {
+  it('recomputes −35m when stored value was wrongly +20m', () => {
+    const emp: Employee = {
+      id: 1,
+      name: 'Amit',
+      phone: null,
+      notes: null,
+      active: true,
+      work_start: '11:00',
+      work_end: '20:00',
+    }
+    const data = empty()
+    // Stale DB value from before late-arrival fix
+    data.ot.set(dayKey(1, '2026-12-14'), 20 / 60)
+    data.clock.set(dayKey(1, '2026-12-14'), { clockIn: '11:40', clockOut: '20:05' })
+    const fixed = withOtFromClocks(data, [emp])
+    expect(fixed.ot.get(dayKey(1, '2026-12-14'))).toBe(roundOtHours(-35 / 60))
+    expect(summarize(1, '2026-12', fixed, emp).otHours).toBe(roundOtHours(-35 / 60))
+  })
+
+  it('month summary OT is the sum of every day', () => {
+    const emp: Employee = {
+      id: 1,
+      name: 'Amit',
+      phone: null,
+      notes: null,
+      active: true,
+      work_start: '11:00',
+      work_end: '20:00',
+    }
+    const data = empty()
+    data.clock.set(dayKey(1, '2026-12-01'), { clockIn: '11:00', clockOut: '21:00' }) // +1h
+    data.clock.set(dayKey(1, '2026-12-02'), { clockIn: '11:40', clockOut: '20:05' }) // −35m
+    const fixed = withOtFromClocks(data, [emp])
+    expect(roundOtHours(summarize(1, '2026-12', fixed, emp).otHours)).toBe(roundOtHours(1 - 35 / 60))
   })
 })

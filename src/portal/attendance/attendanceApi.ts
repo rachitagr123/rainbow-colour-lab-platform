@@ -209,6 +209,11 @@ export async function setDayStatus(employeeId: number, day: string, status: DayS
   if (error) throw error
 }
 
+/** Round OT to the minute so DB and UI stay aligned. */
+export function roundOtHours(hours: number): number {
+  return Math.round(hours * 60) / 60
+}
+
 export async function setDayExtras(
   employeeId: number,
   day: string,
@@ -222,7 +227,7 @@ export async function setDayExtras(
 ) {
   const clockIn = asTime(opts.clockIn)
   const clockOut = asTime(opts.clockOut)
-  const otHours = otHoursFrom(opts.workEnd, clockIn, clockOut, opts.workStart ?? null)
+  const otHours = roundOtHours(otHoursFrom(opts.workEnd, clockIn, clockOut, opts.workStart ?? null))
   const advanceRs = opts.advanceRs
   const empty = !clockIn && !clockOut && advanceRs === 0
   const { error } = empty
@@ -239,6 +244,40 @@ export async function setDayExtras(
   if (error) throw error
 }
 
+/**
+ * Write corrected OT hours back to the DB for any day whose saved OT
+ * doesn’t match In/Out + working hours (e.g. old formula or failed negative save).
+ * Returns how many rows were updated.
+ */
+export async function syncOtHours(employees: Employee[], data: MonthData): Promise<number> {
+  const byId = new Map(employees.map((e) => [e.id, e]))
+  const jobs: Promise<boolean>[] = []
+  for (const [key, clock] of data.clock) {
+    const sep = key.indexOf('::')
+    const id = Number(key.slice(0, sep))
+    const day = key.slice(sep + 2)
+    const e = byId.get(id)
+    if (!e?.work_end || !clock.clockIn || !clock.clockOut) continue
+    const correct = roundOtHours(otHoursFrom(e.work_end, clock.clockIn, clock.clockOut, e.work_start))
+    const stored = roundOtHours(data.ot.get(key) ?? 0)
+    if (correct === stored) continue
+    jobs.push(
+      setDayExtras(id, day, {
+        workStart: e.work_start,
+        workEnd: e.work_end,
+        clockIn: clock.clockIn,
+        clockOut: clock.clockOut,
+        advanceRs: data.advance.get(key) ?? 0,
+      }).then(
+        () => true,
+        () => false,
+      ),
+    )
+  }
+  const results = await Promise.all(jobs)
+  return results.filter(Boolean).length
+}
+
 export interface EmployeeMonth {
   absentDays: string[]
   halfDays: string[]
@@ -252,7 +291,46 @@ export interface EmployeeMonth {
   advance: number
 }
 
-export function summarize(employeeId: number, ym: string, data: MonthData): EmployeeMonth {
+/**
+ * Prefer OT recalculated from clock in/out + the employee’s working hours.
+ * Falls back to the stored ot_hours value when clocks are missing (legacy rows).
+ * This keeps month/salary views in sync even if DB still has an old OT figure.
+ */
+export function otForDay(
+  employeeId: number,
+  day: string,
+  data: MonthData,
+  employee?: Pick<Employee, 'work_start' | 'work_end'> | null,
+): number {
+  const key = dayKey(employeeId, day)
+  const clock = data.clock.get(key)
+  if (clock?.clockIn && clock?.clockOut && employee) {
+    return otHoursFrom(employee.work_end, clock.clockIn, clock.clockOut, employee.work_start)
+  }
+  return data.ot.get(key) ?? 0
+}
+
+/** Rebuild the OT map from clocks so reports don’t use stale saved OT. */
+export function withOtFromClocks(data: MonthData, employees: Employee[]): MonthData {
+  const byId = new Map(employees.map((e) => [e.id, e]))
+  const ot = new Map(data.ot)
+  for (const [key, clock] of data.clock) {
+    const id = Number(key.slice(0, key.indexOf('::')))
+    const e = byId.get(id)
+    if (!e || !clock.clockIn || !clock.clockOut) continue
+    const hours = roundOtHours(otHoursFrom(e.work_end, clock.clockIn, clock.clockOut, e.work_start))
+    if (hours) ot.set(key, hours)
+    else ot.delete(key)
+  }
+  return { ...data, ot }
+}
+
+export function summarize(
+  employeeId: number,
+  ym: string,
+  data: MonthData,
+  employee?: Pick<Employee, 'work_start' | 'work_end'> | null,
+): EmployeeMonth {
   const days = monthDays(ym)
   const absentDays: string[] = []
   const halfDays: string[] = []
@@ -263,7 +341,7 @@ export function summarize(employeeId: number, ym: string, data: MonthData): Empl
     const s = d.sunday ? undefined : data.status.get(key)
     if (s === 'absent') absentDays.push(d.day)
     if (s === 'half') halfDays.push(d.day)
-    otHours += data.ot.get(key) ?? 0
+    otHours += otForDay(employeeId, d.day, data, employee)
     advance += data.advance.get(key) ?? 0
   }
   const working = days.filter((d) => !d.sunday).length
@@ -276,7 +354,7 @@ export function summarize(employeeId: number, ym: string, data: MonthData): Empl
     daysOff,
     workingDays: working,
     totalDays: days.length,
-    otHours,
+    otHours: roundOtHours(otHours),
     advance,
   }
 }
