@@ -112,6 +112,7 @@ function DayTab({ employees, data, date, setDate, onChanged }: {
     }
     run(
       setDayExtras(e.id, date, {
+        workStart: e.work_start,
         workEnd: e.work_end,
         clockIn,
         clockOut,
@@ -179,7 +180,7 @@ function DayTab({ employees, data, date, setDate, onChanged }: {
             <tbody>
               {active.map((e) => {
                 const x = extrasOf(e.id)
-                const ot = otHoursFrom(e.work_end, x.inn || null, x.out || null)
+                const ot = otHoursFrom(e.work_end, x.inn || null, x.out || null, e.work_start)
                 return (
                   <tr key={e.id}>
                     <td>
@@ -231,7 +232,7 @@ function DayTab({ employees, data, date, setDate, onChanged }: {
         </div>
       )}
       <p className="p-hints">
-        Everyone is present unless marked. Leave In/Out blank for a normal day. OT is only the time after the employee’s end time,
+        Everyone is present unless marked. Leave In/Out blank for a normal day. OT is time after end minus any late arrival,
         down to the minute. Changes save automatically.
       </p>
     </div>
@@ -478,7 +479,9 @@ function EmployeesTab({ employees, salaries, isAdmin, onChanged }: {
                 <input className="p-input" type="time" value={form.work_end} onChange={(e) => setForm({ ...form, work_end: e.target.value })} />
               </label>
             </div>
-            <p className="p-hints">OT is counted only after work end. Leave both blank if hours are not fixed yet.</p>
+            <p className="p-hints">
+              OT = time after work end − late arrival. Leave both blank if hours are not fixed yet.
+            </p>
             {isAdmin && (
               <>
                 <label className="p-field">

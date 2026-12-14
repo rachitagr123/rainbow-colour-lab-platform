@@ -47,16 +47,25 @@ export function toMinutes(hhmm: string): number {
 }
 
 /**
- * OT hours from clock out past the employee’s scheduled end.
- * Blank in/out → normal day (0). Needs work_end to measure overtime.
+ * OT hours after scheduled end, minus any late arrival.
+ * Example: shift 11:00–20:00, in 11:40, out 20:40 → late 40m, after-end 40m → OT 0.
+ * Blank in/out → normal day (0). Needs work_end; work_start is used to measure lateness.
  * Precision is to the minute (e.g. 15 min = 0.25 h).
  */
-export function otHoursFrom(workEnd: string | null, clockIn: string | null, clockOut: string | null): number {
+export function otHoursFrom(
+  workEnd: string | null,
+  clockIn: string | null,
+  clockOut: string | null,
+  workStart: string | null = null,
+): number {
   const end = asTime(workEnd)
   const inn = asTime(clockIn)
   const out = asTime(clockOut)
   if (!end || !inn || !out) return 0
-  const extra = toMinutes(out) - toMinutes(end)
+  const afterEnd = Math.max(0, toMinutes(out) - toMinutes(end))
+  const start = asTime(workStart)
+  const late = start ? Math.max(0, toMinutes(inn) - toMinutes(start)) : 0
+  const extra = afterEnd - late
   return extra > 0 ? extra / 60 : 0
 }
 
@@ -200,11 +209,17 @@ export async function setDayStatus(employeeId: number, day: string, status: DayS
 export async function setDayExtras(
   employeeId: number,
   day: string,
-  opts: { workEnd: string | null; clockIn: string | null; clockOut: string | null; advanceRs: number },
+  opts: {
+    workStart?: string | null
+    workEnd: string | null
+    clockIn: string | null
+    clockOut: string | null
+    advanceRs: number
+  },
 ) {
   const clockIn = asTime(opts.clockIn)
   const clockOut = asTime(opts.clockOut)
-  const otHours = otHoursFrom(opts.workEnd, clockIn, clockOut)
+  const otHours = otHoursFrom(opts.workEnd, clockIn, clockOut, opts.workStart ?? null)
   const advanceRs = opts.advanceRs
   const empty = !clockIn && !clockOut && advanceRs === 0
   const { error } = empty

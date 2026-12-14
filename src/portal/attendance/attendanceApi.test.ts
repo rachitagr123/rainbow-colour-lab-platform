@@ -34,10 +34,21 @@ describe('OT from clock times', () => {
   })
 
   it('counts only minutes after work end, down to 1 minute', () => {
-    expect(otHoursFrom('19:00', '10:00', '19:00')).toBe(0)
-    expect(otHoursFrom('19:00', '10:00', '19:01')).toBeCloseTo(1 / 60, 6)
-    expect(otHoursFrom('19:00', '10:00', '20:15')).toBeCloseTo(1.25, 6)
-    expect(otHoursFrom('19:00', '10:00', '21:00')).toBe(2)
+    expect(otHoursFrom('19:00', '10:00', '19:00', '10:00')).toBe(0)
+    expect(otHoursFrom('19:00', '10:00', '19:01', '10:00')).toBeCloseTo(1 / 60, 6)
+    expect(otHoursFrom('19:00', '10:00', '20:15', '10:00')).toBeCloseTo(1.25, 6)
+    expect(otHoursFrom('19:00', '10:00', '21:00', '10:00')).toBe(2)
+  })
+
+  it('subtracts late arrival from time stayed after end', () => {
+    // Amit: 11:00–20:00, in 11:40, out 20:40 → late 40m cancels after-end 40m
+    expect(otHoursFrom('20:00', '11:40', '20:40', '11:00')).toBe(0)
+    // Late 40m, stayed 60m past end → OT 20m
+    expect(otHoursFrom('20:00', '11:40', '21:00', '11:00')).toBeCloseTo(20 / 60, 6)
+    // On time in, 40m past end → full OT
+    expect(otHoursFrom('20:00', '11:00', '20:40', '11:00')).toBeCloseTo(40 / 60, 6)
+    // Early in does not create OT by itself
+    expect(otHoursFrom('20:00', '10:30', '20:00', '11:00')).toBe(0)
   })
 
   it('formats OT for display', () => {
