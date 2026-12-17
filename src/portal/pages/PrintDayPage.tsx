@@ -55,7 +55,7 @@ export default function PrintDayPage() {
     loadOrdersBetween(date, date, true)
       .then((list) => {
         const scoped = list.filter((o) => staffSeesCustomerType(o.customer_type, profile?.customer_scope, isAdmin))
-        setOrders([...scoped].sort((a, b) => a.order_no - b.order_no))
+        setOrders([...scoped].sort((a, b) => a.created_at.localeCompare(b.created_at)))
       })
       .catch((e) => setError(errorMessage(e)))
   }, [date, isAdmin, profile?.customer_scope])

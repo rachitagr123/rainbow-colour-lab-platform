@@ -47,7 +47,8 @@ export default function OrderPage() {
   }
 
   useEffect(() => {
-    loadOrder(Number(orderNo), isOffice)
+    if (!orderNo) return
+    loadOrder(orderNo, isOffice)
       .then((o) => {
         if (!o) return setError('Order not found.')
         if (!staffSeesCustomerType(o.customer_type, profile?.customer_scope, isAdmin)) {
@@ -63,8 +64,8 @@ export default function OrderPage() {
 
   // Staff cannot read order amounts, so the WhatsApp total comes from a function that returns only the total.
   useEffect(() => {
-    if (isOffice) return
-    supabase.rpc('order_total', { p_order_no: Number(orderNo) }).then(({ data }) => {
+    if (isOffice || !orderNo) return
+    supabase.rpc('order_total', { p_order_no: orderNo }).then(({ data }) => {
       if (data != null) setWaTotal(Number(data))
     })
   }, [orderNo, isOffice])

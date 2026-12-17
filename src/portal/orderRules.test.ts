@@ -7,7 +7,7 @@ type Line = FullOrder['lines'][number]
 
 const line = (patch: Partial<Line>): Line => ({
   id: 1,
-  order_no: 1,
+  order_no: '1',
   item_id: 1,
   item_size_id: 1,
   item_name: 'Normal High Gloss',

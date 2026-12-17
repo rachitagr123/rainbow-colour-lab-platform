@@ -29,7 +29,7 @@ export default function OrdersPage() {
   const date = params.get('date') || todayIST()
   const [result, setResult] = useState<{ date: string; orders?: FullOrder[]; error?: string } | null>(null)
   const [q, setQ] = useState('')
-  const [busyNo, setBusyNo] = useState<number | null>(null)
+  const [busyNo, setBusyNo] = useState<string | null>(null)
   const scope = profile?.customer_scope
 
   const reload = () =>

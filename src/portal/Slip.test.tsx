@@ -4,7 +4,7 @@ import { Slip } from './Slip'
 import type { FullOrder } from './types'
 
 const order = (patch: Partial<FullOrder>): FullOrder => ({
-  order_no: 70,
+  order_no: '70',
   order_date: '2026-12-01',
   customer_id: 1,
   customer_name: 'Test Studio',
@@ -18,7 +18,7 @@ const order = (patch: Partial<FullOrder>): FullOrder => ({
   lines: [
     {
       id: 1,
-      order_no: 70,
+      order_no: '70',
       item_id: 2,
       item_size_id: 2,
       item_name: 'Normal High Gloss',

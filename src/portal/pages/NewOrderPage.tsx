@@ -639,8 +639,8 @@ export default function NewOrderPage() {
     })
     setSubmitting(false)
     if (err) return setError(errorMessage(err))
-    const { order_no } = data as { order_no: number }
-    navigate(`/admin/orders/${order_no}?new=1${autoPrint ? '&print=1' : ''}`)
+    const { order_no } = data as { order_no: string }
+    navigate(`/admin/orders/${encodeURIComponent(order_no)}?new=1${autoPrint ? '&print=1' : ''}`)
   }
 
   if (loadError) return <div className="p-alert p-alert--error">Could not load data: {loadError}</div>

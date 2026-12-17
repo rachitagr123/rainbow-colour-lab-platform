@@ -60,20 +60,22 @@ type OrderRow = Order & {
 
 function toFullOrder(row: OrderRow, withPrices: boolean): FullOrder {
   const { order_lines, order_amounts, customers, ...order } = row
+  const order_no = String(order.order_no)
   const lines = [...(order_lines ?? [])]
     .sort(
       (a, b) =>
         CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category) || a.sort - b.sort,
     )
-    .map(({ order_line_amounts, ...line }) =>
-      withPrices
-        ? { ...line, rate: Number(order_line_amounts?.rate ?? 0), amount: Number(order_line_amounts?.amount ?? 0) }
-        : line,
-    )
+    .map(({ order_line_amounts, ...line }) => {
+      const base = { ...line, order_no }
+      return withPrices
+        ? { ...base, rate: Number(order_line_amounts?.rate ?? 0), amount: Number(order_line_amounts?.amount ?? 0) }
+        : base
+    })
   const two_bill_prints = Boolean(customers?.two_bill_prints)
   return withPrices
-    ? { ...order, lines, total: Number(order_amounts?.total ?? 0), advance: Number(order_amounts?.advance ?? 0), two_bill_prints }
-    : { ...order, lines, two_bill_prints }
+    ? { ...order, order_no, lines, total: Number(order_amounts?.total ?? 0), advance: Number(order_amounts?.advance ?? 0), two_bill_prints }
+    : { ...order, order_no, lines, two_bill_prints }
 }
 
 function orderSelect(withPrices: boolean) {
@@ -88,12 +90,12 @@ export async function loadOrdersBetween(from: string, to: string, withPrices: bo
     .select(orderSelect(withPrices))
     .gte('order_date', from)
     .lte('order_date', to)
-    .order('order_no', { ascending: false })
+    .order('created_at', { ascending: false })
   if (error) throw error
   return ((data ?? []) as unknown as OrderRow[]).map((r) => toFullOrder(r, withPrices))
 }
 
-export async function loadOrder(orderNo: number, withPrices: boolean) {
+export async function loadOrder(orderNo: string, withPrices: boolean) {
   const { data, error } = await supabase.from('orders').select(orderSelect(withPrices)).eq('order_no', orderNo).maybeSingle()
   if (error) throw error
   return data ? toFullOrder(data as unknown as OrderRow, withPrices) : null
@@ -104,7 +106,7 @@ export async function loadCustomerOrders(customerId: number, limit = 10) {
     .from('orders')
     .select(orderSelect(true))
     .eq('customer_id', customerId)
-    .order('order_no', { ascending: false })
+    .order('created_at', { ascending: false })
     .limit(limit)
   if (error) throw error
   return ((data ?? []) as unknown as OrderRow[]).map((r) => toFullOrder(r, true))
@@ -117,7 +119,7 @@ export function itemLabel(item: Pick<Item, 'name' | 'finishes'>, finish?: string
 }
 
 /** Deletes the order and every related line / amount from the database. Staff and admin. */
-export async function deleteOrder(orderNo: number) {
+export async function deleteOrder(orderNo: string) {
   const { error } = await supabase.rpc('delete_order', { p_order_no: orderNo })
   if (error) throw error
 }

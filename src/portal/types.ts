@@ -116,9 +116,9 @@ export interface Customer {
   created_at: string
 }
 
-/** Orders are identified by their order number in every table. */
+/** Orders are identified by their order number in every table (e.g. "338" or "C-1"). */
 export interface Order {
-  order_no: number
+  order_no: string
   order_date: string
   customer_id: number
   customer_name: string
@@ -134,7 +134,7 @@ export interface Order {
 
 export interface OrderLine {
   id: number
-  order_no: number
+  order_no: string
   item_id: number | null
   item_size_id: number | null
   /** Includes the finish, e.g. "Normal High Gloss". */
@@ -157,7 +157,7 @@ export interface LineAmount {
 }
 
 export interface OrderAmount {
-  order_no: number
+  order_no: string
   total: number
   advance: number
 }

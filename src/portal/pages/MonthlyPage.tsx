@@ -122,7 +122,7 @@ export default function MonthlyPage() {
       custMap.set(o.customer_id, c)
     }
     for (const c of custMap.values()) {
-      c.orders.sort((a, b) => a.order_date.localeCompare(b.order_date) || a.order_no - b.order_no)
+      c.orders.sort((a, b) => a.order_date.localeCompare(b.order_date) || a.created_at.localeCompare(b.created_at))
     }
     const customers = [...custMap.values()].sort((a, b) => b.total - a.total)
 
