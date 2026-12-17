@@ -737,7 +737,7 @@ export default function NewOrderPage() {
           <SheetSection
             num={3}
             title="Loose sheets"
-            subtitle={`Normal High or NTR Slim · 12x36 or 12x18 · no Bunch charge${isOffice ? ` · coating +₹${COATING_PLUS} on Gloss` : ''}`}
+            subtitle={`Normal High, NTR Slim or NTR Heavy · 12x36 or 12x18 · no Bunch charge${isOffice ? ` · coating +₹${COATING_PLUS} on Gloss` : ''}`}
             total={looseTotal}
             onTotal={setLooseTotal}
             quota={looseQ}

@@ -23,6 +23,7 @@ const item = (i: Pick<Item, 'id' | 'name' | 'category' | 'sort'> & Partial<Item>
 const items: Item[] = [
   item({ id: 2, name: 'Normal High', category: 'sheet', sort: 1, finishes: ['Gloss', 'Matt'], loose_allowed: true }),
   item({ id: 11, name: 'NTR Slim', category: 'sheet', sort: 2, finishes: ['Gloss', 'Matt'], loose_allowed: true }),
+  item({ id: 12, name: 'NTR Heavy', category: 'sheet', sort: 3, finishes: ['Gloss', 'Matt'], loose_allowed: true }),
   item({ id: 16, name: 'Normal Velvet', category: 'sheet', sort: 3 }),
   item({ id: 22, name: 'Crystal', category: 'sheet', sort: 10, quota_exempt_for: ['collection', 'counter'] }),
   item({ id: 23, name: 'Emboss Sheet', category: 'sheet', sort: 11, quota_exempt_for: ['counter'] }),
@@ -38,6 +39,8 @@ const sizes: ItemSize[] = [
   size(9, 2, '12x18', true),
   size(10, 11, '12x36'),
   size(12, 11, '12x18', true),
+  size(15, 12, '12x36'),
+  size(17, 12, '12x18', true),
   size(13, 16, '12x36'),
   size(2, 22, '12x18'),
   size(3, 23, '12x18'),
@@ -109,12 +112,12 @@ describe('new order form', () => {
     expect(within(sheets).queryByRole('combobox', { name: 'Coating' })).toBeNull()
   })
 
-  it('offers only Normal High / NTR Slim, 12x36 / 12x18 and a coating choice in Loose sheets', async () => {
+  it('offers Normal High / NTR Slim / NTR Heavy, 12x36 / 12x18 and a coating choice in Loose sheets', async () => {
     await renderForm()
     const loose = section('3Loose sheets')
     fireEvent.click(within(loose).getByRole('button', { name: /Add loose sheet type/ }))
     const [type, finish, coating, sizeSelect] = within(loose).getAllByRole('combobox')
-    expect(optionTexts(type)).toEqual(['Select…', 'Normal High', 'NTR Slim'])
+    expect(optionTexts(type)).toEqual(['Select…', 'Normal High', 'NTR Slim', 'NTR Heavy'])
     expect(optionTexts(finish)).toEqual(['Gloss', 'Matt'])
     expect(optionTexts(coating)).toEqual(['No coating', 'Coating'])
     expect(optionTexts(sizeSelect)).toEqual(['12x36', '12x18'])

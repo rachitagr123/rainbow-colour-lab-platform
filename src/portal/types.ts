@@ -69,7 +69,7 @@ export interface Item {
   quota_exempt_for: CustomerType[] | null
   /** When true, customer rate can be per-sheet or a fixed total (Minibook). */
   allows_fixed_billing: boolean
-  /** Sheet types offered in the Loose sheets section (Normal High, NTR Slim). */
+  /** Sheet types offered in the Loose sheets section (Normal High, NTR Slim, NTR Heavy). */
   loose_allowed: boolean
 }
 
